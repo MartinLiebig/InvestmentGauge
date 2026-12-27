@@ -17,7 +17,8 @@ export interface BenchmarkConfig {
   shortName: string;
   name: string;
   isin: string;
-  group: 'core' | 'lifestrategy' | 'sleeve';
+  group: 'core' | 'lifestrategy' | 'factor' | 'sleeve';
+  factorTag?: string;
   color: string;
 }
 
@@ -27,7 +28,7 @@ export interface RatioPreset {
   subtitle: string;
   numerator: string;
   denominator: string;
-  category: 'portfolio' | 'lifestrategy' | 'factor';
+  category: 'portfolio' | 'lifestrategy' | 'sleeve' | 'ucits_factor';
 }
 
 export interface FactorLoading {
@@ -98,7 +99,13 @@ export interface InstrumentOption {
   id: string;
   label: string;
   shortLabel: string;
-  group: 'Portfolio' | 'Holdings' | 'Core Benchmarks' | 'Vanguard LifeStrategy' | 'Regional Benchmarks';
+  group:
+    | 'Portfolio'
+    | 'Holdings'
+    | 'Core Benchmarks'
+    | 'Vanguard LifeStrategy'
+    | 'UCITS Factor ETFs'
+    | 'Regional Benchmarks';
   color: string;
 }
 
@@ -117,7 +124,6 @@ export interface PerformanceMetrics {
   calmar: number;
   bestDay: number;
   worstDay: number;
-  // Relative to reference benchmark (optional)
   excessTotalReturn?: number;
   excessCagr?: number;
   beta?: number;

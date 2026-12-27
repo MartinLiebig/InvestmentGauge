@@ -2,7 +2,7 @@
   "name": "InvestmentGauge",
   "description": "Multi-Factor Fama-French ETF Portfolio vs. Benchmark & Ratio Dashboard",
   "baseCurrency": "EUR",
-  "defaultStartDate": "2020-01-01",
+  "defaultStartDate": "2020-11-01",
   "fetchStartDate": "2019-01-01",
   "defaultRebalance": "quarterly",
   "holdings": [
@@ -14,7 +14,7 @@
       "weight": 0.40,
       "role": "Developed Multi-Factor",
       "sleeveBenchmark": "EUNL.DE",
-      "color": "#38bdf8"
+      "color": "#1d4ed8"
     },
     {
       "ticker": "ZPRV.DE",
@@ -24,7 +24,7 @@
       "weight": 0.25,
       "role": "US Small Cap Value",
       "sleeveBenchmark": "SXR8.DE",
-      "color": "#10b981"
+      "color": "#15803d"
     },
     {
       "ticker": "FLXE.DE",
@@ -34,7 +34,7 @@
       "weight": 0.15,
       "role": "EM Multi-Factor",
       "sleeveBenchmark": "IS3N.DE",
-      "color": "#f59e0b"
+      "color": "#b45309"
     },
     {
       "ticker": "ZPRX.DE",
@@ -44,7 +44,7 @@
       "weight": 0.10,
       "role": "Europe Small Cap Value",
       "sleeveBenchmark": "EUNK.DE",
-      "color": "#a78bfa"
+      "color": "#6d28d9"
     },
     {
       "ticker": "18MF.DE",
@@ -54,7 +54,7 @@
       "weight": 0.10,
       "role": "2x US Market Beta",
       "sleeveBenchmark": "SXR8.DE",
-      "color": "#f43f5e"
+      "color": "#b91c1c"
     }
   ],
   "benchmarks": [
@@ -65,7 +65,7 @@
       "name": "iShares Core MSCI World UCITS ETF (Acc)",
       "isin": "IE00B4L5Y983",
       "group": "core",
-      "color": "#94a3b8"
+      "color": "#475569"
     },
     {
       "ticker": "VWCE.DE",
@@ -74,7 +74,7 @@
       "name": "Vanguard FTSE All-World UCITS ETF (Acc)",
       "isin": "IE00BK5BQT80",
       "group": "core",
-      "color": "#60a5fa"
+      "color": "#0284c7"
     },
     {
       "ticker": "SPYI.DE",
@@ -83,7 +83,7 @@
       "name": "SPDR MSCI ACWI IMI UCITS ETF (Acc)",
       "isin": "IE00B3YLTY66",
       "group": "core",
-      "color": "#2dd4bf"
+      "color": "#0f766e"
     },
     {
       "ticker": "V80A.DE",
@@ -92,7 +92,7 @@
       "name": "Vanguard LifeStrategy 80% Equity UCITS ETF (Acc)",
       "isin": "IE00BMVB5R75",
       "group": "lifestrategy",
-      "color": "#818cf8"
+      "color": "#4f46e5"
     },
     {
       "ticker": "V60A.DE",
@@ -101,7 +101,7 @@
       "name": "Vanguard LifeStrategy 60% Equity UCITS ETF (Acc)",
       "isin": "IE00BMVB5P51",
       "group": "lifestrategy",
-      "color": "#c084fc"
+      "color": "#7c3aed"
     },
     {
       "ticker": "V40A.DE",
@@ -110,7 +110,7 @@
       "name": "Vanguard LifeStrategy 40% Equity UCITS ETF (Acc)",
       "isin": "IE00BMVB5M21",
       "group": "lifestrategy",
-      "color": "#e879f9"
+      "color": "#9333ea"
     },
     {
       "ticker": "V20A.DE",
@@ -119,7 +119,67 @@
       "name": "Vanguard LifeStrategy 20% Equity UCITS ETF (Acc)",
       "isin": "IE00BMVB5K07",
       "group": "lifestrategy",
-      "color": "#f472b6"
+      "color": "#c026d3"
+    },
+    {
+      "ticker": "IS3S.DE",
+      "symbol": "IS3S",
+      "shortName": "MSCI World Value",
+      "name": "iShares Edge MSCI World Value Factor UCITS ETF (Acc)",
+      "isin": "IE00BP3QZB59",
+      "group": "factor",
+      "factorTag": "Value (HML)",
+      "color": "#b45309"
+    },
+    {
+      "ticker": "IS3T.DE",
+      "symbol": "IS3T",
+      "shortName": "MSCI World Size",
+      "name": "iShares Edge MSCI World Size Factor UCITS ETF (Acc)",
+      "isin": "IE00BP3QZD73",
+      "group": "factor",
+      "factorTag": "Size (Mid-Cap EW)",
+      "color": "#059669"
+    },
+    {
+      "ticker": "IUSN.DE",
+      "symbol": "IUSN",
+      "shortName": "MSCI World Small Cap",
+      "name": "iShares MSCI World Small Cap UCITS ETF (Acc)",
+      "isin": "IE00BF4RFH31",
+      "group": "factor",
+      "factorTag": "Small Cap (SMB)",
+      "color": "#15803d"
+    },
+    {
+      "ticker": "IS3Q.DE",
+      "symbol": "IS3Q",
+      "shortName": "MSCI World Quality",
+      "name": "iShares Edge MSCI World Quality Factor UCITS ETF (Acc)",
+      "isin": "IE00BP3QZ601",
+      "group": "factor",
+      "factorTag": "Quality (RMW)",
+      "color": "#2563eb"
+    },
+    {
+      "ticker": "IS3R.DE",
+      "symbol": "IS3R",
+      "shortName": "MSCI World Momentum",
+      "name": "iShares Edge MSCI World Momentum Factor UCITS ETF (Acc)",
+      "isin": "IE00BP3QZ825",
+      "group": "factor",
+      "factorTag": "Momentum (WML)",
+      "color": "#dc2626"
+    },
+    {
+      "ticker": "IQQ0.DE",
+      "symbol": "IQQ0",
+      "shortName": "MSCI World Min Vol",
+      "name": "iShares Edge MSCI World Minimum Volatility UCITS ETF (Acc)",
+      "isin": "IE00B8FHGS14",
+      "group": "factor",
+      "factorTag": "Low Volatility",
+      "color": "#64748b"
     },
     {
       "ticker": "SXR8.DE",
@@ -153,7 +213,7 @@
     {
       "id": "pf-eunl",
       "label": "Portfolio / MSCI World",
-      "subtitle": "Multi-Factor Portfolio vs. iShares MSCI World (EUNL)",
+      "subtitle": "Portfolio ÷ iShares MSCI World (EUNL)",
       "numerator": "PORTFOLIO",
       "denominator": "EUNL.DE",
       "category": "portfolio"
@@ -161,7 +221,7 @@
     {
       "id": "pf-vwce",
       "label": "Portfolio / FTSE All-World",
-      "subtitle": "Multi-Factor Portfolio vs. Vanguard FTSE All-World (VWCE)",
+      "subtitle": "Portfolio ÷ Vanguard FTSE All-World (VWCE)",
       "numerator": "PORTFOLIO",
       "denominator": "VWCE.DE",
       "category": "portfolio"
@@ -169,7 +229,7 @@
     {
       "id": "pf-spyi",
       "label": "Portfolio / ACWI IMI",
-      "subtitle": "Multi-Factor Portfolio vs. SPDR MSCI ACWI IMI (SPYI)",
+      "subtitle": "Portfolio ÷ SPDR MSCI ACWI IMI (SPYI)",
       "numerator": "PORTFOLIO",
       "denominator": "SPYI.DE",
       "category": "portfolio"
@@ -177,7 +237,7 @@
     {
       "id": "pf-v80a",
       "label": "Portfolio / LifeStrategy 80%",
-      "subtitle": "Multi-Factor Portfolio vs. Vanguard LifeStrategy 80% Equity",
+      "subtitle": "Portfolio ÷ Vanguard LifeStrategy 80% Equity",
       "numerator": "PORTFOLIO",
       "denominator": "V80A.DE",
       "category": "lifestrategy"
@@ -185,7 +245,7 @@
     {
       "id": "pf-v60a",
       "label": "Portfolio / LifeStrategy 60%",
-      "subtitle": "Multi-Factor Portfolio vs. Vanguard LifeStrategy 60% Equity",
+      "subtitle": "Portfolio ÷ Vanguard LifeStrategy 60% Equity",
       "numerator": "PORTFOLIO",
       "denominator": "V60A.DE",
       "category": "lifestrategy"
@@ -193,7 +253,7 @@
     {
       "id": "pf-v40a",
       "label": "Portfolio / LifeStrategy 40%",
-      "subtitle": "Multi-Factor Portfolio vs. Vanguard LifeStrategy 40% Equity",
+      "subtitle": "Portfolio ÷ Vanguard LifeStrategy 40% Equity",
       "numerator": "PORTFOLIO",
       "denominator": "V40A.DE",
       "category": "lifestrategy"
@@ -201,7 +261,7 @@
     {
       "id": "pf-v20a",
       "label": "Portfolio / LifeStrategy 20%",
-      "subtitle": "Multi-Factor Portfolio vs. Vanguard LifeStrategy 20% Equity",
+      "subtitle": "Portfolio ÷ Vanguard LifeStrategy 20% Equity",
       "numerator": "PORTFOLIO",
       "denominator": "V20A.DE",
       "category": "lifestrategy"
@@ -209,42 +269,42 @@
     {
       "id": "jpgl-eunl",
       "label": "JPGL / MSCI World",
-      "subtitle": "Global Multi-Factor Premium (JPGL ÷ EUNL)",
+      "subtitle": "Global Multi-Factor vs. MSCI World (EUNL)",
       "numerator": "JPGL.DE",
       "denominator": "EUNL.DE",
-      "category": "factor"
+      "category": "sleeve"
     },
     {
       "id": "zprv-sxr8",
       "label": "ZPRV / S&P 500",
-      "subtitle": "US Small Cap Value Premium (ZPRV ÷ SXR8)",
+      "subtitle": "US Small Cap Value vs. S&P 500 (SXR8)",
       "numerator": "ZPRV.DE",
       "denominator": "SXR8.DE",
-      "category": "factor"
+      "category": "sleeve"
     },
     {
       "id": "zprx-eunk",
       "label": "ZPRX / MSCI Europe",
-      "subtitle": "Europe Small Cap Value Premium (ZPRX ÷ EUNK)",
+      "subtitle": "Europe Small Cap Value vs. MSCI Europe (EUNK)",
       "numerator": "ZPRX.DE",
       "denominator": "EUNK.DE",
-      "category": "factor"
+      "category": "sleeve"
     },
     {
       "id": "flxe-is3n",
       "label": "FLXE / MSCI EM IMI",
-      "subtitle": "EM Multi-Factor Premium (FLXE ÷ IS3N)",
+      "subtitle": "EM Multi-Factor vs. MSCI EM IMI (IS3N)",
       "numerator": "FLXE.DE",
       "denominator": "IS3N.DE",
-      "category": "factor"
+      "category": "sleeve"
     },
     {
       "id": "18mf-sxr8",
       "label": "18MF / S&P 500",
-      "subtitle": "2x Leveraged US vs. 1x S&P 500 (Leverage & Vol-Drag)",
+      "subtitle": "2x Leveraged US vs. 1x S&P 500 (SXR8)",
       "numerator": "18MF.DE",
       "denominator": "SXR8.DE",
-      "category": "factor"
+      "category": "sleeve"
     },
     {
       "id": "zprv-zprx",
@@ -252,7 +312,55 @@
       "subtitle": "US Small Cap Value vs. Europe Small Cap Value",
       "numerator": "ZPRV.DE",
       "denominator": "ZPRX.DE",
-      "category": "factor"
+      "category": "sleeve"
+    },
+    {
+      "id": "is3s-eunl",
+      "label": "World Value / MSCI World",
+      "subtitle": "iShares World Value (IS3S) ÷ MSCI World (EUNL)",
+      "numerator": "IS3S.DE",
+      "denominator": "EUNL.DE",
+      "category": "ucits_factor"
+    },
+    {
+      "id": "iusn-eunl",
+      "label": "World Small Cap / MSCI World",
+      "subtitle": "iShares World Small Cap (IUSN) ÷ MSCI World (EUNL)",
+      "numerator": "IUSN.DE",
+      "denominator": "EUNL.DE",
+      "category": "ucits_factor"
+    },
+    {
+      "id": "is3t-eunl",
+      "label": "World Size / MSCI World",
+      "subtitle": "iShares World Size (IS3T) ÷ MSCI World (EUNL)",
+      "numerator": "IS3T.DE",
+      "denominator": "EUNL.DE",
+      "category": "ucits_factor"
+    },
+    {
+      "id": "is3q-eunl",
+      "label": "World Quality / MSCI World",
+      "subtitle": "iShares World Quality (IS3Q) ÷ MSCI World (EUNL)",
+      "numerator": "IS3Q.DE",
+      "denominator": "EUNL.DE",
+      "category": "ucits_factor"
+    },
+    {
+      "id": "is3r-eunl",
+      "label": "World Momentum / MSCI World",
+      "subtitle": "iShares World Momentum (IS3R) ÷ MSCI World (EUNL)",
+      "numerator": "IS3R.DE",
+      "denominator": "EUNL.DE",
+      "category": "ucits_factor"
+    },
+    {
+      "id": "iqq0-eunl",
+      "label": "World Min Vol / MSCI World",
+      "subtitle": "iShares World Min Vol (IQQ0) ÷ MSCI World (EUNL)",
+      "numerator": "IQQ0.DE",
+      "denominator": "EUNL.DE",
+      "category": "ucits_factor"
     }
   ]
 }

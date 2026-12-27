@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react';
-import { ArrowUpRight, Info } from 'lucide-react';
 import type * as echarts from 'echarts';
-import type { DashboardData } from '../types';
+import type { DashboardData, PerformanceMetrics } from '../types';
 import {
   computePerformanceMetrics,
   computeRatioAnalysis,
   fmtNum,
   fmtPct,
+  getChartPalette,
   getDateRangeIndices,
   getInstrumentMeta,
   getSeriesById,
@@ -22,9 +22,26 @@ interface OverviewTabProps {
   primaryBenchmark: string;
   onPrimaryBenchmarkChange: (ticker: string) => void;
   onOpenRatio: (num: string, den: string) => void;
+  isDark: boolean;
 }
 
 const DEFAULT_VISIBLE_BENCHMARKS = ['EUNL.DE', 'VWCE.DE', 'V80A.DE', 'V60A.DE'];
+
+interface AlignedTableRow {
+  id: string;
+  symbol: string;
+  name: string;
+  subLabel: string;
+  color: string;
+  col2: string;
+  startDate: string;
+  metrics: PerformanceMetrics | null;
+  ratioLabel: string;
+  ratioValue: number | null;
+  ratioTooltip?: string;
+  isHighlight?: boolean;
+  onRatioClick?: () => void;
+}
 
 export function OverviewTab({
   data,
@@ -34,8 +51,10 @@ export function OverviewTab({
   primaryBenchmark,
   onPrimaryBenchmarkChange,
   onOpenRatio,
+  isDark,
 }: OverviewTabProps) {
   const [visibleBenchmarks, setVisibleBenchmarks] = useState<string[]>(DEFAULT_VISIBLE_BENCHMARKS);
+  const pal = useMemo(() => getChartPalette(isDark), [isDark]);
 
   const mainBenchmarks = useMemo(
     () => data.config.benchmarks.filter((b) => b.group === 'core' || b.group === 'lifestrategy'),
@@ -81,12 +100,12 @@ export function OverviewTab({
     const lateNotes: string[] = [];
     const series: echarts.SeriesOption[] = [
       {
-        name: 'My Portfolio',
+        name: 'Portfolio',
         type: 'line',
         data: pfRebased.values,
         showSymbol: false,
-        lineStyle: { width: 2.6, color: '#38bdf8' },
-        itemStyle: { color: '#38bdf8' },
+        lineStyle: { width: 2.4, color: pal.portfolio },
+        itemStyle: { color: pal.portfolio },
         z: 10,
       },
     ];
@@ -96,8 +115,7 @@ export function OverviewTab({
       if (!b) continue;
       const rebased = rebaseSeries(data.prices[ticker] ?? [], startIdx, endIdx);
       if (rebased.effectiveStartIdx != null && rebased.effectiveStartIdx > startIdx) {
-        const effDate = data.dates[rebased.effectiveStartIdx];
-        lateNotes.push(`${b.shortName} starts ${effDate}`);
+        lateNotes.push(`${b.shortName} (${data.dates[rebased.effectiveStartIdx]})`);
       }
       series.push({
         name: b.shortName,
@@ -105,7 +123,7 @@ export function OverviewTab({
         data: rebased.values,
         showSymbol: false,
         lineStyle: {
-          width: b.ticker === primaryBenchmark ? 2.1 : 1.5,
+          width: b.ticker === primaryBenchmark ? 2.0 : 1.4,
           color: b.color,
           type: b.group === 'lifestrategy' ? 'dashed' : 'solid',
         },
@@ -117,107 +135,107 @@ export function OverviewTab({
       backgroundColor: 'transparent',
       tooltip: {
         trigger: 'axis',
-        backgroundColor: '#0f172a',
-        borderColor: '#334155',
-        textStyle: { color: '#e2e8f0', fontSize: 12 },
+        backgroundColor: pal.tooltipBg,
+        borderColor: pal.tooltipBorder,
+        borderWidth: 1,
+        textStyle: { color: pal.tooltipText, fontSize: 11, fontFamily: 'IBM Plex Mono, monospace' },
         valueFormatter: (v: unknown) => (typeof v === 'number' ? `€${v.toFixed(2)}` : '—'),
       },
       legend: {
         top: 0,
-        textStyle: { color: '#94a3b8', fontSize: 11 },
-        icon: 'roundRect',
+        left: 0,
+        textStyle: { color: pal.muted, fontSize: 11 },
+        icon: 'rect',
         itemWidth: 12,
-        itemHeight: 3,
+        itemHeight: 2,
       },
-      grid: { left: 52, right: 18, top: 38, bottom: 52 },
+      grid: { left: 48, right: 14, top: 34, bottom: 46 },
       xAxis: {
         type: 'category',
         data: xDates,
-        axisLine: { lineStyle: { color: '#334155' } },
-        axisLabel: { color: '#64748b', fontSize: 11 },
+        axisLine: { lineStyle: { color: pal.axisLine } },
+        axisTick: { show: false },
+        axisLabel: { color: pal.muted, fontSize: 10, fontFamily: 'IBM Plex Mono, monospace' },
       },
       yAxis: {
         type: 'value',
         scale: true,
-        axisLabel: { color: '#64748b', fontSize: 11, formatter: '€{value}' },
-        splitLine: { lineStyle: { color: '#1e293b', type: 'dashed' } },
+        axisLabel: {
+          color: pal.muted,
+          fontSize: 10,
+          fontFamily: 'IBM Plex Mono, monospace',
+          formatter: '€{value}',
+        },
+        splitLine: { lineStyle: { color: pal.splitLine } },
       },
       dataZoom: [
         { type: 'inside', start: 0, end: 100 },
         {
           type: 'slider',
-          height: 18,
-          bottom: 8,
-          borderColor: '#1e293b',
-          backgroundColor: '#0b1120',
-          fillerColor: 'rgba(56, 189, 248, 0.15)',
-          textStyle: { color: '#64748b', fontSize: 10 },
+          height: 16,
+          bottom: 6,
+          borderColor: pal.zoomBorder,
+          backgroundColor: pal.zoomBg,
+          fillerColor: pal.zoomFiller,
+          textStyle: { color: pal.muted, fontSize: 10 },
         },
       ],
       series,
     };
 
     return { growthOption: option, lateStartNotes: lateNotes };
-  }, [data, portfolioSeries, startDate, endDate, visibleBenchmarks, primaryBenchmark]);
+  }, [data, portfolioSeries, startDate, endDate, visibleBenchmarks, primaryBenchmark, pal]);
 
   // Headline Ratio Chart Option
   const ratioOption = useMemo<echarts.EChartsCoreOption>(() => {
-    const isPositive = (primaryRatio.totalRelativeReturn ?? 0) >= 0;
-    const lineColor = isPositive ? '#10b981' : '#f43f5e';
+    const isPos = (primaryRatio.totalRelativeReturn ?? 0) >= 0;
+    const lineColor = isPos ? pal.pos : pal.neg;
+
     return {
       backgroundColor: 'transparent',
       tooltip: {
         trigger: 'axis',
-        backgroundColor: '#0f172a',
-        borderColor: '#334155',
-        textStyle: { color: '#e2e8f0', fontSize: 12 },
+        backgroundColor: pal.tooltipBg,
+        borderColor: pal.tooltipBorder,
+        borderWidth: 1,
+        textStyle: { color: pal.tooltipText, fontSize: 11, fontFamily: 'IBM Plex Mono, monospace' },
         valueFormatter: (v: unknown) => (typeof v === 'number' ? v.toFixed(2) : '—'),
       },
       legend: {
         top: 0,
-        textStyle: { color: '#94a3b8', fontSize: 11 },
+        left: 0,
+        textStyle: { color: pal.muted, fontSize: 11 },
+        icon: 'rect',
         itemWidth: 12,
-        itemHeight: 3,
+        itemHeight: 2,
       },
-      grid: { left: 50, right: 18, top: 34, bottom: 26 },
+      grid: { left: 46, right: 14, top: 34, bottom: 26 },
       xAxis: {
         type: 'category',
         data: primaryRatio.dates,
-        axisLine: { lineStyle: { color: '#334155' } },
-        axisLabel: { color: '#64748b', fontSize: 11 },
+        axisLine: { lineStyle: { color: pal.axisLine } },
+        axisTick: { show: false },
+        axisLabel: { color: pal.muted, fontSize: 10, fontFamily: 'IBM Plex Mono, monospace' },
       },
       yAxis: {
         type: 'value',
         scale: true,
-        axisLabel: { color: '#64748b', fontSize: 11 },
-        splitLine: { lineStyle: { color: '#1e293b', type: 'dashed' } },
+        axisLabel: { color: pal.muted, fontSize: 10, fontFamily: 'IBM Plex Mono, monospace' },
+        splitLine: { lineStyle: { color: pal.splitLine } },
       },
       series: [
         {
-          name: `Portfolio / ${refMeta.shortLabel} (Idx=100)`,
+          name: `Portfolio ÷ ${refMeta.symbol}`,
           type: 'line',
           data: primaryRatio.indexedRatio,
           showSymbol: false,
-          lineStyle: { width: 2.3, color: lineColor },
+          lineStyle: { width: 2.1, color: lineColor },
           itemStyle: { color: lineColor },
-          areaStyle: {
-            color: {
-              type: 'linear',
-              x: 0,
-              y: 0,
-              x2: 0,
-              y2: 1,
-              colorStops: [
-                { offset: 0, color: isPositive ? 'rgba(16,185,129,0.22)' : 'rgba(244,63,94,0.22)' },
-                { offset: 1, color: 'rgba(15,23,42,0)' },
-              ],
-            },
-          },
           markLine: {
             silent: true,
             symbol: 'none',
-            lineStyle: { color: '#64748b', type: 'dashed', width: 1 },
-            label: { formatter: '100', color: '#94a3b8', fontSize: 10 },
+            lineStyle: { color: pal.refLine, type: 'dashed', width: 1 },
+            label: { formatter: '100', color: pal.muted, fontSize: 10 },
             data: [{ yAxis: 100 }],
           },
         },
@@ -226,45 +244,61 @@ export function OverviewTab({
           type: 'line',
           data: primaryRatio.sma50Indexed,
           showSymbol: false,
-          lineStyle: { width: 1.3, color: '#f59e0b' },
-          itemStyle: { color: '#f59e0b' },
+          lineStyle: { width: 1.2, color: pal.sma50 },
+          itemStyle: { color: pal.sma50 },
         },
         {
           name: 'SMA 200',
           type: 'line',
           data: primaryRatio.sma200Indexed,
           showSymbol: false,
-          lineStyle: { width: 1.4, color: '#a78bfa', type: 'dashed' },
-          itemStyle: { color: '#a78bfa' },
+          lineStyle: { width: 1.3, color: pal.sma200, type: 'dashed' },
+          itemStyle: { color: pal.sma200 },
         },
       ],
     };
-  }, [primaryRatio, refMeta.shortLabel]);
+  }, [primaryRatio, refMeta.symbol, pal]);
 
-  // Holdings table rows
-  const holdingRows = useMemo(() => {
+  // Aligned Table 1: Portfolio Constituents
+  const constituentRows = useMemo<AlignedTableRow[]>(() => {
     return data.config.holdings.map((h) => {
       const s = data.prices[h.ticker] ?? [];
       const bSeries = data.prices[h.sleeveBenchmark] ?? [];
       const bMeta = getInstrumentMeta(data, h.sleeveBenchmark);
       const metrics = computePerformanceMetrics(data.dates, s, startDate, endDate, bSeries);
       const ratio = computeRatioAnalysis(data.dates, s, bSeries, startDate, endDate);
-      return { holding: h, bMeta, metrics, ratio };
+      return {
+        id: h.ticker,
+        symbol: h.symbol,
+        name: h.name,
+        subLabel: h.role,
+        color: h.color,
+        col2: `${(h.weight * 100).toFixed(0)}%`,
+        startDate: metrics?.startDate ?? startDate,
+        metrics,
+        ratioLabel: `÷ ${bMeta.symbol}`,
+        ratioValue: ratio.totalRelativeReturn,
+        ratioTooltip: `Relative performance of ${h.symbol} divided by its regional market-cap benchmark (${bMeta.shortLabel})`,
+        onRatioClick: () => onOpenRatio(h.ticker, h.sleeveBenchmark),
+      };
     });
-  }, [data, startDate, endDate]);
+  }, [data, startDate, endDate, onOpenRatio]);
 
-  // Benchmark comparison scorecard rows
-  const benchmarkScorecard = useMemo(() => {
-    const rows = [
+  // Aligned Table 2: Portfolio & Benchmarks Scorecard
+  const benchmarkRows = useMemo<AlignedTableRow[]>(() => {
+    return [
       {
         id: 'PORTFOLIO',
         symbol: 'PORTFOLIO',
         name: 'My Multi-Factor Portfolio',
-        group: 'portfolio',
-        color: '#38bdf8',
+        subLabel: '40% JPGL · 25% ZPRV · 15% FLXE · 10% ZPRX · 10% 18MF',
+        color: pal.portfolio,
+        col2: '100%',
+        startDate: pfMetrics?.startDate ?? startDate,
         metrics: pfMetrics,
-        ratioVsPf: null as number | null,
-        effectiveStart: pfMetrics?.startDate ?? startDate,
+        ratioLabel: 'Base',
+        ratioValue: null,
+        isHighlight: true,
       },
       ...mainBenchmarks.map((b) => {
         const bSeries = data.prices[b.ticker] ?? [];
@@ -274,41 +308,44 @@ export function OverviewTab({
           id: b.ticker,
           symbol: b.symbol,
           name: b.shortName,
-          group: b.group,
+          subLabel: b.name,
           color: b.color,
+          col2: b.group === 'lifestrategy' ? 'LifeStrategy' : 'Core Index',
+          startDate: m?.startDate ?? startDate,
           metrics: m,
-          ratioVsPf: pfVsB.totalRelativeReturn,
-          effectiveStart: m?.startDate ?? startDate,
+          ratioLabel: 'PF ÷ B',
+          ratioValue: pfVsB.totalRelativeReturn,
+          ratioTooltip: `Portfolio divided by ${b.shortName} (${b.symbol}) over overlapping dates`,
+          onRatioClick: () => onOpenRatio('PORTFOLIO', b.ticker),
         };
       }),
     ];
-    return rows;
-  }, [data, mainBenchmarks, portfolioSeries, pfMetrics, startDate, endDate]);
+  }, [data, mainBenchmarks, portfolioSeries, pfMetrics, startDate, endDate, onOpenRatio, pal.portfolio]);
 
-  const excessTone = (v?: number | null) =>
-    v == null ? 'text-slate-400' : v >= 0 ? 'text-emerald-400' : 'text-rose-400';
+  const tone = (v?: number | null) =>
+    v == null ? 'text-mut' : v >= 0 ? 'text-pos' : 'text-neg';
 
   return (
-    <div className="space-y-6">
-      {/* Primary Benchmark Selector Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800/80 bg-slate-900/50 px-4 py-3">
-        <div>
-          <div className="text-xs font-medium text-slate-400">Active Comparison Benchmark</div>
-          <div className="text-sm font-semibold text-slate-100">
-            Comparing Portfolio against <span className="text-sky-300">{refMeta.label}</span>
-          </div>
+    <div className="space-y-5">
+      {/* Reference Benchmark Selector */}
+      <div className="panel flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
+        <div className="flex items-baseline gap-2">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-mut">
+            Reference Benchmark
+          </span>
+          <span className="text-[13px] font-medium text-ink">{refMeta.label}</span>
         </div>
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap items-center gap-1">
           {mainBenchmarks.map((b) => {
             const active = b.ticker === primaryBenchmark;
             return (
               <button
                 key={b.ticker}
                 onClick={() => onPrimaryBenchmarkChange(b.ticker)}
-                className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                className={`rounded-[2px] border px-2 py-0.5 text-[11px] font-medium transition-colors ${
                   active
-                    ? 'bg-sky-500/25 text-sky-200 ring-1 ring-sky-400/50'
-                    : 'bg-slate-900 text-slate-400 ring-1 ring-slate-800 hover:bg-slate-800 hover:text-slate-200'
+                    ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                    : 'border-hairline bg-[var(--bg-panel)] text-sec hover:text-ink'
                 }`}
               >
                 {b.shortName}
@@ -318,57 +355,55 @@ export function OverviewTab({
         </div>
       </div>
 
-      {/* KPI Strip */}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
-        <KpiCard
+      {/* Flat Hairline KPI Ledger Strip */}
+      <div className="panel grid grid-cols-2 divide-y divide-[var(--border-subtle)] sm:grid-cols-3 lg:grid-cols-6 lg:divide-x lg:divide-y-0">
+        <LedgerCell
           label="Total Return"
           value={fmtPct(pfMetrics?.totalReturn, 2, true)}
           sub={`vs ${refMeta.symbol}: ${fmtPct(pfMetrics?.excessTotalReturn, 2, true)}`}
-          subClass={excessTone(pfMetrics?.excessTotalReturn)}
+          subClass={tone(pfMetrics?.excessTotalReturn)}
         />
-        <KpiCard
+        <LedgerCell
           label="CAGR (Ann.)"
           value={fmtPct(pfMetrics?.cagr, 2, true)}
           sub={`Excess: ${fmtPct(pfMetrics?.excessCagr, 2, true)}/yr`}
-          subClass={excessTone(pfMetrics?.excessCagr)}
+          subClass={tone(pfMetrics?.excessCagr)}
         />
-        <KpiCard
-          label="Ratio Index (100)"
+        <LedgerCell
+          label={`Ratio (÷ ${refMeta.symbol})`}
           value={primaryRatio.latestIndexed != null ? primaryRatio.latestIndexed.toFixed(2) : '—'}
-          sub={`Rel. Spread: ${fmtPct(primaryRatio.totalRelativeReturn, 2, true)}`}
-          subClass={excessTone(primaryRatio.totalRelativeReturn)}
+          sub={`Spread: ${fmtPct(primaryRatio.totalRelativeReturn, 2, true)}`}
+          subClass={tone(primaryRatio.totalRelativeReturn)}
         />
-        <KpiCard
+        <LedgerCell
           label="Volatility (Ann.)"
           value={fmtPct(pfMetrics?.volatility, 2)}
-          sub={`Bench: ${fmtPct(refMetrics?.volatility, 2)} · β ${fmtNum(pfMetrics?.beta, 2)}`}
-          subClass="text-slate-400"
+          sub={`Ref ${fmtPct(refMetrics?.volatility, 2)} · β ${fmtNum(pfMetrics?.beta, 2)}`}
         />
-        <KpiCard
+        <LedgerCell
           label="Max Drawdown"
           value={fmtPct(pfMetrics?.maxDrawdown, 2)}
-          valueClass="text-rose-400"
+          valueClass="text-neg"
           sub={`Rel. Max DD: ${fmtPct(pfMetrics?.relativeMaxDrawdown, 2)}`}
-          subClass="text-slate-400"
         />
-        <KpiCard
+        <LedgerCell
           label="Sharpe / Info Ratio"
           value={fmtNum(pfMetrics?.sharpe, 2)}
-          sub={`IR: ${fmtNum(pfMetrics?.informationRatio, 2, true)} · TE ${fmtPct(pfMetrics?.trackingError, 1)}`}
-          subClass={excessTone(pfMetrics?.informationRatio)}
+          sub={`IR ${fmtNum(pfMetrics?.informationRatio, 2, true)} · TE ${fmtPct(pfMetrics?.trackingError, 1)}`}
+          subClass={tone(pfMetrics?.informationRatio)}
         />
       </div>
 
       {/* Main Charts: Growth + Primary Ratio */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <div className="rounded-xl border border-slate-800/80 bg-slate-900/50 p-4 lg:col-span-7">
+        <div className="panel p-4 lg:col-span-7">
           <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
             <div>
-              <h2 className="text-sm font-semibold text-slate-100">
-                Growth of €100 — Portfolio vs. Benchmarks
+              <h2 className="text-[13px] font-semibold text-ink">
+                Cumulative Growth of €100
               </h2>
-              <p className="text-xs text-slate-400">
-                Toggle MSCI World, FTSE All-World, ACWI IMI, and Vanguard LifeStrategy series
+              <p className="text-[11px] text-mut">
+                Portfolio vs. MSCI World, FTSE All-World, ACWI IMI, and Vanguard LifeStrategy
               </p>
             </div>
             <div className="flex flex-wrap gap-1">
@@ -378,15 +413,15 @@ export function OverviewTab({
                   <button
                     key={b.ticker}
                     onClick={() => toggleBenchmark(b.ticker)}
-                    className={`flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[11px] font-medium transition ${
+                    className={`flex items-center gap-1 rounded-[2px] border px-1.5 py-0.5 font-mono text-[10px] transition-colors ${
                       on
-                        ? 'bg-slate-800 text-slate-100 ring-1 ring-slate-600'
-                        : 'bg-slate-950/60 text-slate-500 ring-1 ring-slate-800/80 hover:text-slate-300'
+                        ? 'border-hairline bg-[var(--bg-subtle)] text-ink'
+                        : 'border-transparent text-mut hover:text-sec'
                     }`}
                   >
                     <span
-                      className="h-2 w-2 rounded-full"
-                      style={{ backgroundColor: on ? b.color : '#475569' }}
+                      className="h-1.5 w-1.5 rounded-full"
+                      style={{ backgroundColor: on ? b.color : '#a1a1aa' }}
                     />
                     {b.symbol}
                   </button>
@@ -395,60 +430,53 @@ export function OverviewTab({
             </div>
           </div>
 
-          <EChartBox option={growthOption} height={340} />
+          <EChartBox option={growthOption} height={330} />
 
           {lateStartNotes.length > 0 && (
-            <div className="mt-2 flex items-center gap-1.5 text-[11px] text-amber-300/80">
-              <Info className="h-3.5 w-3.5 shrink-0" />
-              <span>
-                Rebased at inception for later-launched ETFs: {lateStartNotes.join(' · ')}. Use the{' '}
-                <strong className="font-semibold">LifeStrategy+</strong> window above for an exact
-                common start date.
-              </span>
-            </div>
+            <p className="mt-2 border-t border-hairline-subtle pt-2 text-[11px] text-mut">
+              Note: Later-launched ETFs are rebased to €100 on their first trading day:{' '}
+              {lateStartNotes.join(', ')}. Select <strong className="text-sec">LifeStrategy+</strong>{' '}
+              above for an aligned start date.
+            </p>
           )}
         </div>
 
-        <div className="rounded-xl border border-slate-800/80 bg-slate-900/50 p-4 lg:col-span-5">
+        <div className="panel p-4 lg:col-span-5">
           <div className="mb-3 flex items-start justify-between gap-2">
             <div>
-              <h2 className="text-sm font-semibold text-slate-100">
+              <h2 className="text-[13px] font-semibold text-ink">
                 Relative Ratio: Portfolio ÷ {refMeta.shortLabel}
               </h2>
-              <p className="text-xs text-slate-400">
-                Rising = outperformance · Rebased to 100 on{' '}
-                <span className="font-mono text-slate-300">
-                  {primaryRatio.effectiveStartDate ?? '—'}
-                </span>
+              <p className="text-[11px] text-mut">
+                Indexed to 100 on <span className="font-mono">{primaryRatio.effectiveStartDate ?? '—'}</span> · Rising = outperformance
               </p>
             </div>
             <button
               onClick={() => onOpenRatio('PORTFOLIO', primaryBenchmark)}
-              className="flex items-center gap-1 rounded-lg bg-sky-500/15 px-2.5 py-1 text-[11px] font-medium text-sky-300 ring-1 ring-sky-500/30 transition hover:bg-sky-500/25"
+              className="rounded-[2px] border border-hairline px-2 py-0.5 text-[11px] font-medium text-sec transition hover:border-[var(--accent)] hover:text-ink"
             >
-              Deep Dive
-              <ArrowUpRight className="h-3.5 w-3.5" />
+              Open Explorer →
             </button>
           </div>
 
-          <EChartBox option={ratioOption} height={310} />
+          <EChartBox option={ratioOption} height={295} />
 
-          <div className="mt-2 grid grid-cols-3 gap-2 border-t border-slate-800/70 pt-2.5 text-center">
+          <div className="mt-2 grid grid-cols-3 border-t border-hairline-subtle pt-2.5 text-center">
             <div>
-              <div className="text-[10px] uppercase tracking-wider text-slate-500">vs SMA 50</div>
-              <div className={`font-mono text-xs font-semibold ${excessTone(primaryRatio.vsSma50)}`}>
+              <div className="text-[10px] uppercase tracking-wider text-mut">vs 50D SMA</div>
+              <div className={`font-mono text-xs font-medium ${tone(primaryRatio.vsSma50)}`}>
                 {fmtPct(primaryRatio.vsSma50, 2, true)}
               </div>
             </div>
             <div>
-              <div className="text-[10px] uppercase tracking-wider text-slate-500">vs SMA 200</div>
-              <div className={`font-mono text-xs font-semibold ${excessTone(primaryRatio.vsSma200)}`}>
+              <div className="text-[10px] uppercase tracking-wider text-mut">vs 200D SMA</div>
+              <div className={`font-mono text-xs font-medium ${tone(primaryRatio.vsSma200)}`}>
                 {fmtPct(primaryRatio.vsSma200, 2, true)}
               </div>
             </div>
             <div>
-              <div className="text-[10px] uppercase tracking-wider text-slate-500">Cur Rel DD</div>
-              <div className="font-mono text-xs font-semibold text-rose-400">
+              <div className="text-[10px] uppercase tracking-wider text-mut">Cur. Rel. DD</div>
+              <div className="font-mono text-xs font-medium text-neg">
                 {fmtPct(primaryRatio.currentRelativeDrawdown, 2)}
               </div>
             </div>
@@ -456,183 +484,33 @@ export function OverviewTab({
         </div>
       </div>
 
-      {/* Holdings Breakdown Table */}
-      <div className="rounded-xl border border-slate-800/80 bg-slate-900/50 p-4">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-sm font-semibold text-slate-100">
-              Portfolio Constituents &amp; Sleeve Factor Premia
-            </h2>
-            <p className="text-xs text-slate-400">
-              Click any row&apos;s ratio badge to open its ETF ÷ Sleeve Benchmark ratio chart
-            </p>
-          </div>
-          <div className="font-mono text-xs text-slate-400">
-            100% Weight · ~110% Effective Equity Exposure (10% 2x US)
-          </div>
-        </div>
+      {/* Aligned Table 1: Portfolio Constituents */}
+      <AlignedPerformanceTable
+        title="Portfolio Constituents"
+        subtitle="Target weights (100% total · ~110% effective equity exposure via 10% 2x US). Peer Ratio compares each ETF to its own regional market-cap benchmark."
+        col2Header="Weight"
+        ratioHeader="Peer Ratio"
+        rows={constituentRows}
+      />
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-slate-800 text-[11px] uppercase tracking-wider text-slate-400">
-                <th className="py-2 pr-3">ETF</th>
-                <th className="px-2 py-2 text-right">Weight</th>
-                <th className="px-2 py-2">Factor Role</th>
-                <th className="px-2 py-2 text-right">Total Ret</th>
-                <th className="px-2 py-2 text-right">CAGR</th>
-                <th className="px-2 py-2 text-right">Vol</th>
-                <th className="px-2 py-2 text-right">Max DD</th>
-                <th className="px-2 py-2 text-right">Sharpe</th>
-                <th className="py-2 pl-2 text-right">Sleeve Ratio</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800/60 tabular-nums">
-              {holdingRows.map(({ holding, bMeta, metrics, ratio }) => (
-                <tr key={holding.ticker} className="hover:bg-slate-800/35">
-                  <td className="py-2.5 pr-3">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className="h-2.5 w-2.5 rounded-full"
-                        style={{ backgroundColor: holding.color }}
-                      />
-                      <div>
-                        <div className="font-mono font-semibold text-slate-100">
-                          {holding.symbol}
-                        </div>
-                        <div className="text-[11px] text-slate-400">{holding.name}</div>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-2 py-2.5 text-right font-mono font-semibold text-sky-300">
-                    {(holding.weight * 100).toFixed(0)}%
-                  </td>
-                  <td className="px-2 py-2.5 text-slate-300">{holding.role}</td>
-                  <td className={`px-2 py-2.5 text-right font-mono ${excessTone(metrics?.totalReturn)}`}>
-                    {fmtPct(metrics?.totalReturn, 2, true)}
-                  </td>
-                  <td className="px-2 py-2.5 text-right font-mono text-slate-200">
-                    {fmtPct(metrics?.cagr, 2, true)}
-                  </td>
-                  <td className="px-2 py-2.5 text-right font-mono text-slate-300">
-                    {fmtPct(metrics?.volatility, 2)}
-                  </td>
-                  <td className="px-2 py-2.5 text-right font-mono text-rose-400">
-                    {fmtPct(metrics?.maxDrawdown, 2)}
-                  </td>
-                  <td className="px-2 py-2.5 text-right font-mono text-slate-200">
-                    {fmtNum(metrics?.sharpe, 2)}
-                  </td>
-                  <td className="py-2.5 pl-2 text-right">
-                    <button
-                      onClick={() => onOpenRatio(holding.ticker, holding.sleeveBenchmark)}
-                      className="inline-flex items-center gap-1 rounded-md bg-slate-800/90 px-2 py-1 font-mono text-[11px] ring-1 ring-slate-700 transition hover:bg-slate-700"
-                    >
-                      <span className="text-slate-300">/{bMeta.symbol}</span>
-                      <span className={excessTone(ratio.totalRelativeReturn)}>
-                        {fmtPct(ratio.totalRelativeReturn, 1, true)}
-                      </span>
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* Benchmark Scorecard Table */}
-      <div className="rounded-xl border border-slate-800/80 bg-slate-900/50 p-4">
-        <div className="mb-3">
-          <h2 className="text-sm font-semibold text-slate-100">
-            Benchmark Scorecard — Core Equity &amp; Vanguard LifeStrategy Suite
-          </h2>
-          <p className="text-xs text-slate-400">
-            Click any benchmark to inspect the Portfolio ÷ Benchmark ratio chart
-          </p>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-slate-800 text-[11px] uppercase tracking-wider text-slate-400">
-                <th className="py-2 pr-3">Instrument</th>
-                <th className="px-2 py-2">Window Start</th>
-                <th className="px-2 py-2 text-right">Total Ret</th>
-                <th className="px-2 py-2 text-right">CAGR</th>
-                <th className="px-2 py-2 text-right">Vol</th>
-                <th className="px-2 py-2 text-right">Max DD</th>
-                <th className="px-2 py-2 text-right">Sharpe</th>
-                <th className="px-2 py-2 text-right">Sortino</th>
-                <th className="py-2 pl-2 text-right">PF ÷ Bench</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800/60 tabular-nums">
-              {benchmarkScorecard.map((row) => (
-                <tr
-                  key={row.id}
-                  className={
-                    row.id === 'PORTFOLIO'
-                      ? 'bg-sky-500/10 font-medium'
-                      : 'cursor-pointer hover:bg-slate-800/40'
-                  }
-                  onClick={() => row.id !== 'PORTFOLIO' && onOpenRatio('PORTFOLIO', row.id)}
-                >
-                  <td className="py-2.5 pr-3">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className="h-2.5 w-2.5 rounded-full"
-                        style={{ backgroundColor: row.color }}
-                      />
-                      <span className="font-semibold text-slate-100">{row.name}</span>
-                      <span className="font-mono text-[11px] text-slate-500">{row.symbol}</span>
-                    </div>
-                  </td>
-                  <td className="px-2 py-2.5 font-mono text-[11px] text-slate-400">
-                    {row.effectiveStart}
-                  </td>
-                  <td className={`px-2 py-2.5 text-right font-mono ${excessTone(row.metrics?.totalReturn)}`}>
-                    {fmtPct(row.metrics?.totalReturn, 2, true)}
-                  </td>
-                  <td className="px-2 py-2.5 text-right font-mono text-slate-200">
-                    {fmtPct(row.metrics?.cagr, 2, true)}
-                  </td>
-                  <td className="px-2 py-2.5 text-right font-mono text-slate-300">
-                    {fmtPct(row.metrics?.volatility, 2)}
-                  </td>
-                  <td className="px-2 py-2.5 text-right font-mono text-rose-400">
-                    {fmtPct(row.metrics?.maxDrawdown, 2)}
-                  </td>
-                  <td className="px-2 py-2.5 text-right font-mono text-slate-200">
-                    {fmtNum(row.metrics?.sharpe, 2)}
-                  </td>
-                  <td className="px-2 py-2.5 text-right font-mono text-slate-200">
-                    {fmtNum(row.metrics?.sortino, 2)}
-                  </td>
-                  <td className="py-2.5 pl-2 text-right font-mono">
-                    {row.id === 'PORTFOLIO' ? (
-                      <span className="text-slate-500">Base</span>
-                    ) : (
-                      <span className={excessTone(row.ratioVsPf)}>
-                        {fmtPct(row.ratioVsPf, 2, true)}
-                      </span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      {/* Aligned Table 2: Portfolio & Benchmarks Scorecard */}
+      <AlignedPerformanceTable
+        title="Portfolio vs. Benchmarks (Core Indices & Vanguard LifeStrategy)"
+        subtitle="Columns align directly with the constituents table above. Click any benchmark row to open Portfolio ÷ Benchmark in Ratio Charts."
+        col2Header="Category"
+        ratioHeader="PF ÷ Bench"
+        rows={benchmarkRows}
+      />
     </div>
   );
 }
 
-function KpiCard({
+function LedgerCell({
   label,
   value,
   sub,
-  valueClass = 'text-slate-100',
-  subClass = 'text-slate-400',
+  valueClass = 'text-ink',
+  subClass = 'text-mut',
 }: {
   label: string;
   value: string;
@@ -641,10 +519,146 @@ function KpiCard({
   subClass?: string;
 }) {
   return (
-    <div className="rounded-xl border border-slate-800/80 bg-slate-900/50 px-3.5 py-3">
-      <div className="text-[11px] font-medium uppercase tracking-wider text-slate-400">{label}</div>
-      <div className={`mt-1 font-mono text-lg font-bold tabular-nums ${valueClass}`}>{value}</div>
+    <div className="px-4 py-3">
+      <div className="text-[10px] font-semibold uppercase tracking-wider text-mut">{label}</div>
+      <div className={`mt-1 font-mono text-[17px] font-semibold tabular-nums ${valueClass}`}>
+        {value}
+      </div>
       <div className={`mt-0.5 font-mono text-[11px] tabular-nums ${subClass}`}>{sub}</div>
+    </div>
+  );
+}
+
+function AlignedPerformanceTable({
+  title,
+  subtitle,
+  col2Header,
+  ratioHeader,
+  rows,
+}: {
+  title: string;
+  subtitle: string;
+  col2Header: string;
+  ratioHeader: string;
+  rows: AlignedTableRow[];
+}) {
+  const tone = (v?: number | null) =>
+    v == null ? 'text-mut' : v >= 0 ? 'text-pos' : 'text-neg';
+
+  return (
+    <div className="panel overflow-hidden">
+      <div className="border-b border-hairline px-4 py-3">
+        <h2 className="text-[13px] font-semibold text-ink">{title}</h2>
+        <p className="text-[11px] text-mut">{subtitle}</p>
+      </div>
+
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[920px] table-fixed border-collapse text-left text-xs">
+          <colgroup>
+            <col style={{ width: '27%' }} />
+            <col style={{ width: '10%' }} />
+            <col style={{ width: '9%' }} />
+            <col style={{ width: '8.5%' }} />
+            <col style={{ width: '7.5%' }} />
+            <col style={{ width: '7%' }} />
+            <col style={{ width: '8%' }} />
+            <col style={{ width: '6%' }} />
+            <col style={{ width: '6%' }} />
+            <col style={{ width: '11%' }} />
+          </colgroup>
+          <thead>
+            <tr className="border-b border-hairline bg-[var(--bg-subtle)] text-[10px] font-semibold uppercase tracking-wider text-mut">
+              <th className="py-2 pl-4 pr-2">Instrument</th>
+              <th className="px-2 py-2 text-right">{col2Header}</th>
+              <th className="px-2 py-2 text-right">Start</th>
+              <th className="px-2 py-2 text-right">Total Ret</th>
+              <th className="px-2 py-2 text-right">CAGR</th>
+              <th className="px-2 py-2 text-right">Vol</th>
+              <th className="px-2 py-2 text-right">Max DD</th>
+              <th className="px-2 py-2 text-right">Sharpe</th>
+              <th className="px-2 py-2 text-right">Sortino</th>
+              <th className="py-2 pl-2 pr-4 text-right">{ratioHeader}</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[var(--border-subtle)] tabular-nums">
+            {rows.map((row) => (
+              <tr
+                key={row.id}
+                onClick={row.onRatioClick}
+                className={`${
+                  row.isHighlight
+                    ? 'bg-[var(--accent-soft)] font-medium'
+                    : row.onRatioClick
+                      ? 'cursor-pointer hover:bg-[var(--bg-hover)]'
+                      : 'hover:bg-[var(--bg-hover)]'
+                }`}
+              >
+                <td className="py-2.5 pl-4 pr-2">
+                  <div className="flex items-center gap-2 overflow-hidden">
+                    <span
+                      className="h-2 w-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: row.color }}
+                    />
+                    <div className="min-w-0">
+                      <div className="flex items-baseline gap-1.5">
+                        <span className="font-mono text-xs font-semibold text-ink">
+                          {row.symbol}
+                        </span>
+                        <span className="truncate text-[11px] text-sec">{row.name}</span>
+                      </div>
+                      <div className="truncate text-[10px] text-mut">{row.subLabel}</div>
+                    </div>
+                  </div>
+                </td>
+                <td className="px-2 py-2.5 text-right font-mono text-[11px] text-sec">
+                  {row.col2}
+                </td>
+                <td className="px-2 py-2.5 text-right font-mono text-[11px] text-mut">
+                  {row.startDate}
+                </td>
+                <td className={`px-2 py-2.5 text-right font-mono ${tone(row.metrics?.totalReturn)}`}>
+                  {fmtPct(row.metrics?.totalReturn, 2, true)}
+                </td>
+                <td className="px-2 py-2.5 text-right font-mono text-ink">
+                  {fmtPct(row.metrics?.cagr, 2, true)}
+                </td>
+                <td className="px-2 py-2.5 text-right font-mono text-sec">
+                  {fmtPct(row.metrics?.volatility, 2)}
+                </td>
+                <td className="px-2 py-2.5 text-right font-mono text-neg">
+                  {fmtPct(row.metrics?.maxDrawdown, 2)}
+                </td>
+                <td className="px-2 py-2.5 text-right font-mono text-ink">
+                  {fmtNum(row.metrics?.sharpe, 2)}
+                </td>
+                <td className="px-2 py-2.5 text-right font-mono text-sec">
+                  {fmtNum(row.metrics?.sortino, 2)}
+                </td>
+                <td className="py-2.5 pl-2 pr-4 text-right font-mono text-[11px]">
+                  {row.ratioValue == null ? (
+                    <span className="text-mut">{row.ratioLabel}</span>
+                  ) : (
+                    <button
+                      type="button"
+                      title={row.ratioTooltip}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        row.onRatioClick?.();
+                      }}
+                      className="inline-flex items-baseline gap-1 rounded-[2px] border border-hairline bg-[var(--bg-panel)] px-1.5 py-0.5 hover:border-[var(--accent)]"
+                    >
+                      <span className="text-[10px] text-mut">{row.ratioLabel}</span>
+                      <span className={`font-semibold ${tone(row.ratioValue)}`}>
+                        {fmtPct(row.ratioValue, 1, true)}
+                      </span>
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

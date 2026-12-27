@@ -12,14 +12,31 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<TabId>('overview');
 
-  const [startDate, setStartDate] = useState<string>('2020-01-01');
+  const [isDark, setIsDark] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('ig-theme') === 'dark';
+    } catch {
+      return false;
+    }
+  });
+
+  const [startDate, setStartDate] = useState<string>('2020-11-01');
   const [endDate, setEndDate] = useState<string>('');
-  const [activePreset, setActivePreset] = useState<string>('2020');
+  const [activePreset, setActivePreset] = useState<string>('default');
   const [rebalance, setRebalance] = useState<RebalanceMode>('quarterly');
 
   const [primaryBenchmark, setPrimaryBenchmark] = useState<string>('EUNL.DE');
   const [ratioNum, setRatioNum] = useState<string>('PORTFOLIO');
   const [ratioDen, setRatioDen] = useState<string>('EUNL.DE');
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', isDark);
+    try {
+      localStorage.setItem('ig-theme', isDark ? 'dark' : 'light');
+    } catch {
+      // ignore storage errors
+    }
+  }, [isDark]);
 
   useEffect(() => {
     fetch('./data/dashboard.json')
@@ -29,7 +46,7 @@ export function App() {
       })
       .then((json: DashboardData) => {
         setData(json);
-        setStartDate(json.meta.defaultStartDate || '2020-01-01');
+        setStartDate(json.meta.defaultStartDate || '2020-11-01');
         setEndDate(json.meta.latestMarketDate || json.dates[json.dates.length - 1] || '');
         setRebalance(json.meta.defaultRebalance || 'quarterly');
       })
@@ -65,8 +82,8 @@ export function App() {
       return d.toISOString().slice(0, 10);
     };
 
-    if (preset === '2020') {
-      setStartDate(data.meta.defaultStartDate || '2020-01-01');
+    if (preset === 'default') {
+      setStartDate(data.meta.defaultStartDate || '2020-11-01');
     } else if (preset === 'ls') {
       setStartDate(data.meta.lifestrategyStartDate || '2020-12-10');
     } else if (preset === 'ytd') {
@@ -78,12 +95,13 @@ export function App() {
     } else if (preset === '5y') {
       setStartDate(shiftYears(5));
     } else if (preset === 'max') {
-      // First date where all holdings exist
       const holdingStarts = data.config.holdings
         .map((h) => data.inceptionDates[h.ticker])
         .filter((d): d is string => Boolean(d))
         .sort();
-      setStartDate(holdingStarts[holdingStarts.length - 1] ?? data.meta.firstMarketDate ?? '2019-01-01');
+      setStartDate(
+        holdingStarts[holdingStarts.length - 1] ?? data.meta.firstMarketDate ?? '2019-01-01'
+      );
     }
   };
 
@@ -97,9 +115,9 @@ export function App() {
   if (error) {
     return (
       <div className="flex min-h-screen items-center justify-center p-6">
-        <div className="max-w-md rounded-xl border border-rose-500/40 bg-rose-950/30 p-6 text-center">
-          <h1 className="text-base font-semibold text-rose-200">Unable to load dashboard data</h1>
-          <p className="mt-2 font-mono text-xs text-rose-300/80">{error}</p>
+        <div className="panel max-w-md p-6 text-center">
+          <h1 className="text-sm font-semibold text-neg">Unable to load dashboard data</h1>
+          <p className="mt-2 font-mono text-xs text-mut">{error}</p>
         </div>
       </div>
     );
@@ -107,17 +125,14 @@ export function App() {
 
   if (!data) {
     return (
-      <div className="flex min-h-screen items-center justify-center">
-        <div className="flex items-center gap-3 text-sm text-slate-400">
-          <span className="h-4 w-4 animate-spin rounded-full border-2 border-sky-400 border-t-transparent" />
-          Loading InvestmentGauge…
-        </div>
+      <div className="flex min-h-screen items-center justify-center text-xs text-mut">
+        Loading InvestmentGauge…
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#070b14] text-slate-100">
+    <div className="min-h-screen">
       <Header
         data={data}
         activeTab={activeTab}
@@ -136,9 +151,11 @@ export function App() {
         }}
         rebalance={rebalance}
         onRebalanceChange={setRebalance}
+        isDark={isDark}
+        onToggleTheme={() => setIsDark((v) => !v)}
       />
 
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+      <main className="mx-auto max-w-[1340px] px-4 py-5 sm:px-6">
         {activeTab === 'overview' && (
           <OverviewTab
             data={data}
@@ -148,6 +165,7 @@ export function App() {
             primaryBenchmark={primaryBenchmark}
             onPrimaryBenchmarkChange={setPrimaryBenchmark}
             onOpenRatio={handleOpenRatio}
+            isDark={isDark}
           />
         )}
 
@@ -163,10 +181,20 @@ export function App() {
               setRatioNum(n);
               setRatioDen(d);
             }}
+            isDark={isDark}
           />
         )}
 
-        {activeTab === 'factors' && <FactorsTab data={data} />}
+        {activeTab === 'factors' && (
+          <FactorsTab
+            data={data}
+            portfolioSeries={portfolioSeries}
+            startDate={startDate}
+            endDate={endDate}
+            onOpenRatio={handleOpenRatio}
+            isDark={isDark}
+          />
+        )}
 
         {activeTab === 'risk' && (
           <RiskLabTab
@@ -176,22 +204,24 @@ export function App() {
             endDate={endDate}
             rebalance={rebalance}
             primaryBenchmark={primaryBenchmark}
+            isDark={isDark}
           />
         )}
       </main>
 
-      <footer className="mt-10 border-t border-slate-800/70 py-5 text-center text-[11px] text-slate-500">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 sm:px-6">
+      <footer className="mt-8 border-t border-hairline py-4 text-[11px] text-mut">
+        <div className="mx-auto flex max-w-[1340px] flex-wrap items-center justify-between gap-2 px-4 sm:px-6">
           <span>
-            InvestmentGauge · Daily EUR Xetra prices (Yahoo Finance) &amp; Kenneth French Developed
+            InvestmentGauge · Daily EUR Xetra closes (Yahoo Finance) &amp; Kenneth French Developed
             5-Factor + Momentum Data Library
           </span>
           <span className="font-mono">
-            Last market close: {data.meta.latestMarketDate} · Generated {data.meta.generatedAtUtc}
+            Close {data.meta.latestMarketDate} · Synced {data.meta.generatedAtUtc}
           </span>
         </div>
       </footer>
     </div>
   );
 }
+
 export default App;

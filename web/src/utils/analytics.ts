@@ -5,6 +5,66 @@ import type {
   RebalanceMode,
 } from '../types';
 
+export interface ChartPalette {
+  text: string;
+  muted: string;
+  axisLine: string;
+  splitLine: string;
+  tooltipBg: string;
+  tooltipBorder: string;
+  tooltipText: string;
+  zoomBg: string;
+  zoomBorder: string;
+  zoomFiller: string;
+  pos: string;
+  neg: string;
+  portfolio: string;
+  sma50: string;
+  sma200: string;
+  refLine: string;
+}
+
+export function getChartPalette(isDark: boolean): ChartPalette {
+  if (isDark) {
+    return {
+      text: '#d1d5db',
+      muted: '#8b93a1',
+      axisLine: '#323741',
+      splitLine: '#23272f',
+      tooltipBg: '#1b1e23',
+      tooltipBorder: '#323741',
+      tooltipText: '#f1f3f5',
+      zoomBg: '#141619',
+      zoomBorder: '#2c3038',
+      zoomFiller: 'rgba(96, 165, 250, 0.14)',
+      pos: '#34d399',
+      neg: '#f87171',
+      portfolio: '#60a5fa',
+      sma50: '#d97706',
+      sma200: '#8b5cf6',
+      refLine: '#6b7280',
+    };
+  }
+  return {
+    text: '#374151',
+    muted: '#6b7280',
+    axisLine: '#d4d4ce',
+    splitLine: '#ecece8',
+    tooltipBg: '#ffffff',
+    tooltipBorder: '#d4d4ce',
+    tooltipText: '#111315',
+    zoomBg: '#f4f4f1',
+    zoomBorder: '#dfdfd9',
+    zoomFiller: 'rgba(30, 58, 95, 0.10)',
+    pos: '#15803d',
+    neg: '#b91c1c',
+    portfolio: '#1e3a5f',
+    sma50: '#b45309',
+    sma200: '#6d28d9',
+    refLine: '#9ca3af',
+  };
+}
+
 export function buildInstrumentOptions(data: DashboardData): InstrumentOption[] {
   const opts: InstrumentOption[] = [
     {
@@ -12,7 +72,7 @@ export function buildInstrumentOptions(data: DashboardData): InstrumentOption[] 
       label: 'My Multi-Factor Portfolio',
       shortLabel: 'Portfolio',
       group: 'Portfolio',
-      color: '#38bdf8',
+      color: '#1e3a5f',
     },
   ];
 
@@ -32,7 +92,9 @@ export function buildInstrumentOptions(data: DashboardData): InstrumentOption[] 
         ? 'Core Benchmarks'
         : b.group === 'lifestrategy'
           ? 'Vanguard LifeStrategy'
-          : 'Regional Benchmarks';
+          : b.group === 'factor'
+            ? 'UCITS Factor ETFs'
+            : 'Regional Benchmarks';
     opts.push({
       id: b.ticker,
       label: `${b.symbol} — ${b.shortName}`,
@@ -48,24 +110,37 @@ export function buildInstrumentOptions(data: DashboardData): InstrumentOption[] 
 export function getInstrumentMeta(
   data: DashboardData,
   id: string
-): { label: string; shortLabel: string; color: string; symbol: string } {
+): { label: string; shortLabel: string; color: string; symbol: string; subtext?: string } {
   if (id === 'PORTFOLIO') {
     return {
       label: 'My Multi-Factor Portfolio',
       shortLabel: 'Portfolio',
-      color: '#38bdf8',
+      color: '#1e3a5f',
       symbol: 'PORTFOLIO',
+      subtext: 'Target allocation',
     };
   }
   const h = data.config.holdings.find((x) => x.ticker === id);
   if (h) {
-    return { label: `${h.symbol} (${h.role})`, shortLabel: h.symbol, color: h.color, symbol: h.symbol };
+    return {
+      label: `${h.symbol} (${h.role})`,
+      shortLabel: h.symbol,
+      color: h.color,
+      symbol: h.symbol,
+      subtext: h.role,
+    };
   }
   const b = data.config.benchmarks.find((x) => x.ticker === id);
   if (b) {
-    return { label: `${b.shortName} (${b.symbol})`, shortLabel: b.shortName, color: b.color, symbol: b.symbol };
+    return {
+      label: `${b.shortName} (${b.symbol})`,
+      shortLabel: b.shortName,
+      color: b.color,
+      symbol: b.symbol,
+      subtext: b.factorTag ?? b.name,
+    };
   }
-  return { label: id, shortLabel: id, color: '#94a3b8', symbol: id };
+  return { label: id, shortLabel: id, color: '#64748b', symbol: id };
 }
 
 function periodKey(dateStr: string, mode: RebalanceMode): string {
@@ -77,10 +152,6 @@ function periodKey(dateStr: string, mode: RebalanceMode): string {
   return 'none';
 }
 
-/**
- * Simulate daily portfolio index (starting at 100 on the first date >= startDate where
- * all active weighted holdings have valid prices).
- */
 export function simulatePortfolio(
   dates: string[],
   prices: Record<string, (number | null)[]>,
@@ -141,9 +212,6 @@ export function getSeriesById(
   return data.prices[id] ?? data.dates.map(() => null);
 }
 
-/**
- * Slice a date range [startDate, endDate] and return index bounds [startIdx, endIdx].
- */
 export function getDateRangeIndices(
   dates: string[],
   startDate: string,
@@ -156,9 +224,6 @@ export function getDateRangeIndices(
   return { startIdx, endIdx };
 }
 
-/**
- * Rebase a series to 100 at its first valid value within [startIdx, endIdx].
- */
 export function rebaseSeries(
   series: (number | null)[],
   startIdx: number,
@@ -184,9 +249,6 @@ export function rebaseSeries(
   return { values: out, effectiveStartIdx };
 }
 
-/**
- * Compute Simple Moving Average over the full array (so warm-up prior to startIdx works cleanly!).
- */
 export function computeFullSMA(series: (number | null)[], window: number): (number | null)[] {
   const n = series.length;
   const out: (number | null)[] = new Array(n).fill(null);
@@ -244,7 +306,6 @@ export function computeRatioAnalysis(
   const { startIdx, endIdx } = getDateRangeIndices(allDates, startDate, endDate);
   const n = allDates.length;
 
-  // Full raw ratio across all dates so SMA50/SMA200 are warmed up before startDate!
   const fullRaw: (number | null)[] = new Array(n).fill(null);
   for (let i = 0; i < n; i++) {
     const a = numSeries[i];
@@ -254,7 +315,6 @@ export function computeRatioAnalysis(
     }
   }
 
-  // Find base ratio at the first overlapping day in [startIdx, endIdx]
   let baseRaw: number | null = null;
   let effStartIdx: number | null = null;
   let effEndIdx: number | null = null;
@@ -297,7 +357,6 @@ export function computeRatioAnalysis(
     .slice(startIdx, endIdx + 1)
     .map((v) => (v != null ? Number(v.toFixed(5)) : null));
 
-  // Relative underwater drawdown within the selected window
   const relativeDrawdown: (number | null)[] = [];
   let peak = -Infinity;
   let maxRelDD = 0;
@@ -319,8 +378,9 @@ export function computeRatioAnalysis(
     relativeDrawdown.push(Number(dd.toFixed(2)));
   }
 
-  const latestIndexed = effEndIdx != null ? Number(((fullIndexed[effEndIdx] as number)).toFixed(2)) : null;
-  const latestRaw = effEndIdx != null ? Number(((fullRaw[effEndIdx] as number)).toFixed(5)) : null;
+  const latestIndexed =
+    effEndIdx != null ? Number((fullIndexed[effEndIdx] as number).toFixed(2)) : null;
+  const latestRaw = effEndIdx != null ? Number((fullRaw[effEndIdx] as number).toFixed(5)) : null;
   const latestSma50 = effEndIdx != null ? fullSma50Idx[effEndIdx] : null;
   const latestSma200 = effEndIdx != null ? fullSma200Idx[effEndIdx] : null;
 
@@ -448,7 +508,6 @@ export function computePerformanceMetrics(
     dailyReturns.reduce((a, r) => a + (r < 0 ? r * r : 0), 0) / Math.max(1, dailyReturns.length);
   const downsideDev = Math.sqrt(downSq) * Math.sqrt(252);
 
-  // Use 0% excess baseline for clean Sharpe/Sortino comparability across EUR funds
   const sharpe = volatility > 0 ? cagr / volatility : 0;
   const sortino = downsideDev > 0 ? cagr / downsideDev : 0;
   const calmar = maxDD < 0 ? cagr / Math.abs(maxDD) : 0;
@@ -471,7 +530,6 @@ export function computePerformanceMetrics(
   };
 
   if (refSeries) {
-    // Compute relative metrics over overlapping valid points
     const pairA: number[] = [];
     const pairB: number[] = [];
     const pairDates: string[] = [];
@@ -532,8 +590,7 @@ export function computePerformanceMetrics(
 
       const beta = varB > 0 ? cov / varB : 0;
       const correlation = varA > 0 && varB > 0 ? cov / Math.sqrt(varA * varB) : 0;
-      const trackingError =
-        Math.sqrt(varD / Math.max(1, diffR.length - 1)) * Math.sqrt(252);
+      const trackingError = Math.sqrt(varD / Math.max(1, diffR.length - 1)) * Math.sqrt(252);
       const excessCagr = cagrA - cagrB;
       const informationRatio = trackingError > 0 ? excessCagr / trackingError : 0;
 
@@ -551,9 +608,6 @@ export function computePerformanceMetrics(
   return metrics;
 }
 
-/**
- * Rolling annualized excess return (in percentage points) over windowDays trading days (e.g. 252 = 1Y).
- */
 export function computeRollingExcessReturn(
   allDates: string[],
   seriesA: (number | null)[],

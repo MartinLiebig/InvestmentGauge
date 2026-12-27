@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react';
-import { RotateCcw } from 'lucide-react';
 import type * as echarts from 'echarts';
 import type { DashboardData, RebalanceMode } from '../types';
 import {
@@ -10,6 +9,7 @@ import {
   computeRollingExcessReturn,
   fmtNum,
   fmtPct,
+  getChartPalette,
   getDateRangeIndices,
   getInstrumentMeta,
   getSeriesById,
@@ -25,6 +25,7 @@ interface RiskLabTabProps {
   endDate: string;
   rebalance: RebalanceMode;
   primaryBenchmark: string;
+  isDark: boolean;
 }
 
 export function RiskLabTab({
@@ -34,7 +35,10 @@ export function RiskLabTab({
   endDate,
   rebalance,
   primaryBenchmark,
+  isDark,
 }: RiskLabTabProps) {
+  const pal = useMemo(() => getChartPalette(isDark), [isDark]);
+
   const defaultWeights = useMemo(() => {
     const m: Record<string, number> = {};
     for (const h of data.config.holdings) {
@@ -74,7 +78,6 @@ export function RiskLabTab({
     [data.dates, simSeries, startDate, endDate, refSeries]
   );
 
-  // Simulator Growth + Custom/Target Ratio Chart
   const simOption = useMemo<echarts.EChartsCoreOption>(() => {
     const { startIdx, endIdx } = getDateRangeIndices(data.dates, startDate, endDate);
     const xDates = data.dates.slice(startIdx, endIdx + 1);
@@ -86,29 +89,38 @@ export function RiskLabTab({
       backgroundColor: 'transparent',
       tooltip: {
         trigger: 'axis',
-        backgroundColor: '#0f172a',
-        borderColor: '#334155',
-        textStyle: { color: '#e2e8f0', fontSize: 12 },
+        backgroundColor: pal.tooltipBg,
+        borderColor: pal.tooltipBorder,
+        borderWidth: 1,
+        textStyle: { color: pal.tooltipText, fontSize: 11, fontFamily: 'IBM Plex Mono, monospace' },
         valueFormatter: (v: unknown) => (typeof v === 'number' ? `€${v.toFixed(2)}` : '—'),
       },
       legend: {
         top: 0,
-        textStyle: { color: '#94a3b8', fontSize: 11 },
+        left: 0,
+        textStyle: { color: pal.muted, fontSize: 11 },
+        icon: 'rect',
         itemWidth: 12,
-        itemHeight: 3,
+        itemHeight: 2,
       },
-      grid: { left: 52, right: 18, top: 34, bottom: 28 },
+      grid: { left: 48, right: 16, top: 34, bottom: 26 },
       xAxis: {
         type: 'category',
         data: xDates,
-        axisLine: { lineStyle: { color: '#334155' } },
-        axisLabel: { color: '#64748b', fontSize: 11 },
+        axisLine: { lineStyle: { color: pal.axisLine } },
+        axisTick: { show: false },
+        axisLabel: { color: pal.muted, fontSize: 10, fontFamily: 'IBM Plex Mono, monospace' },
       },
       yAxis: {
         type: 'value',
         scale: true,
-        axisLabel: { color: '#64748b', fontSize: 11, formatter: '€{value}' },
-        splitLine: { lineStyle: { color: '#1e293b', type: 'dashed' } },
+        axisLabel: {
+          color: pal.muted,
+          fontSize: 10,
+          fontFamily: 'IBM Plex Mono, monospace',
+          formatter: '€{value}',
+        },
+        splitLine: { lineStyle: { color: pal.splitLine } },
       },
       series: [
         {
@@ -116,35 +128,34 @@ export function RiskLabTab({
           type: 'line',
           data: simRebased,
           showSymbol: false,
-          lineStyle: { width: 2.5, color: '#10b981' },
-          itemStyle: { color: '#10b981' },
+          lineStyle: { width: 2.3, color: pal.pos },
+          itemStyle: { color: pal.pos },
         },
         {
           name: 'Target Portfolio',
           type: 'line',
           data: targetRebased,
           showSymbol: false,
-          lineStyle: { width: 2, color: '#38bdf8', type: 'dashed' },
-          itemStyle: { color: '#38bdf8' },
+          lineStyle: { width: 1.8, color: pal.portfolio, type: 'dashed' },
+          itemStyle: { color: pal.portfolio },
         },
         {
           name: refMeta.shortLabel,
           type: 'line',
           data: benchRebased,
           showSymbol: false,
-          lineStyle: { width: 1.5, color: '#94a3b8' },
-          itemStyle: { color: '#94a3b8' },
+          lineStyle: { width: 1.4, color: pal.muted },
+          itemStyle: { color: pal.muted },
         },
       ],
     };
-  }, [data.dates, portfolioSeries, simSeries, refSeries, refMeta.shortLabel, startDate, endDate]);
+  }, [data.dates, portfolioSeries, simSeries, refSeries, refMeta.shortLabel, startDate, endDate, pal]);
 
   const simVsTargetRatio = useMemo(
     () => computeRatioAnalysis(data.dates, simSeries, portfolioSeries, startDate, endDate),
     [data.dates, simSeries, portfolioSeries, startDate, endDate]
   );
 
-  // Underwater Drawdowns Comparison
   const drawdownOption = useMemo<echarts.EChartsCoreOption>(() => {
     const { startIdx, endIdx } = getDateRangeIndices(data.dates, startDate, endDate);
     const xDates = data.dates.slice(startIdx, endIdx + 1);
@@ -152,13 +163,13 @@ export function RiskLabTab({
 
     const series: echarts.SeriesOption[] = [
       {
-        name: 'My Portfolio',
+        name: 'Portfolio',
         type: 'line',
         data: computeDrawdownSeries(portfolioSeries, startIdx, endIdx),
         showSymbol: false,
-        lineStyle: { width: 2.3, color: '#38bdf8' },
-        itemStyle: { color: '#38bdf8' },
-        areaStyle: { color: 'rgba(56, 189, 248, 0.14)' },
+        lineStyle: { width: 2.2, color: pal.portfolio },
+        itemStyle: { color: pal.portfolio },
+        areaStyle: { color: isDark ? 'rgba(96,165,250,0.12)' : 'rgba(30,58,95,0.08)' },
       },
       ...compareIds.map((id) => {
         const m = getInstrumentMeta(data, id);
@@ -167,7 +178,7 @@ export function RiskLabTab({
           type: 'line' as const,
           data: computeDrawdownSeries(data.prices[id] ?? [], startIdx, endIdx),
           showSymbol: false,
-          lineStyle: { width: 1.5, color: m.color },
+          lineStyle: { width: 1.4, color: m.color },
           itemStyle: { color: m.color },
         };
       }),
@@ -177,35 +188,43 @@ export function RiskLabTab({
       backgroundColor: 'transparent',
       tooltip: {
         trigger: 'axis',
-        backgroundColor: '#0f172a',
-        borderColor: '#334155',
-        textStyle: { color: '#e2e8f0', fontSize: 12 },
+        backgroundColor: pal.tooltipBg,
+        borderColor: pal.tooltipBorder,
+        borderWidth: 1,
+        textStyle: { color: pal.tooltipText, fontSize: 11, fontFamily: 'IBM Plex Mono, monospace' },
         valueFormatter: (v: unknown) => (typeof v === 'number' ? `${v.toFixed(2)}%` : '—'),
       },
       legend: {
         top: 0,
-        textStyle: { color: '#94a3b8', fontSize: 11 },
+        left: 0,
+        textStyle: { color: pal.muted, fontSize: 11 },
+        icon: 'rect',
         itemWidth: 12,
-        itemHeight: 3,
+        itemHeight: 2,
       },
-      grid: { left: 50, right: 18, top: 34, bottom: 28 },
+      grid: { left: 46, right: 16, top: 34, bottom: 26 },
       xAxis: {
         type: 'category',
         data: xDates,
-        axisLine: { lineStyle: { color: '#334155' } },
-        axisLabel: { color: '#64748b', fontSize: 11 },
+        axisLine: { lineStyle: { color: pal.axisLine } },
+        axisTick: { show: false },
+        axisLabel: { color: pal.muted, fontSize: 10, fontFamily: 'IBM Plex Mono, monospace' },
       },
       yAxis: {
         type: 'value',
         max: 0,
-        axisLabel: { color: '#64748b', fontSize: 11, formatter: '{value}%' },
-        splitLine: { lineStyle: { color: '#1e293b', type: 'dashed' } },
+        axisLabel: {
+          color: pal.muted,
+          fontSize: 10,
+          fontFamily: 'IBM Plex Mono, monospace',
+          formatter: '{value}%',
+        },
+        splitLine: { lineStyle: { color: pal.splitLine } },
       },
       series,
     };
-  }, [data, portfolioSeries, startDate, endDate]);
+  }, [data, portfolioSeries, startDate, endDate, pal, isDark]);
 
-  // Rolling Excess Return Chart
   const rollingExcessOption = useMemo<echarts.EChartsCoreOption>(() => {
     const res = computeRollingExcessReturn(
       data.dates,
@@ -220,52 +239,58 @@ export function RiskLabTab({
       backgroundColor: 'transparent',
       tooltip: {
         trigger: 'axis',
-        backgroundColor: '#0f172a',
-        borderColor: '#334155',
-        textStyle: { color: '#e2e8f0', fontSize: 12 },
+        backgroundColor: pal.tooltipBg,
+        borderColor: pal.tooltipBorder,
+        borderWidth: 1,
+        textStyle: { color: pal.tooltipText, fontSize: 11, fontFamily: 'IBM Plex Mono, monospace' },
         valueFormatter: (v: unknown) =>
           typeof v === 'number' ? `${v >= 0 ? '+' : ''}${v.toFixed(2)}% / yr` : '—',
       },
-      grid: { left: 52, right: 18, top: 20, bottom: 28 },
+      grid: { left: 48, right: 16, top: 18, bottom: 26 },
       xAxis: {
         type: 'category',
         data: res.dates,
-        axisLine: { lineStyle: { color: '#334155' } },
-        axisLabel: { color: '#64748b', fontSize: 11 },
+        axisLine: { lineStyle: { color: pal.axisLine } },
+        axisTick: { show: false },
+        axisLabel: { color: pal.muted, fontSize: 10, fontFamily: 'IBM Plex Mono, monospace' },
       },
       yAxis: {
         type: 'value',
-        axisLabel: { color: '#64748b', fontSize: 11, formatter: '{value}%' },
-        splitLine: { lineStyle: { color: '#1e293b', type: 'dashed' } },
+        axisLabel: {
+          color: pal.muted,
+          fontSize: 10,
+          fontFamily: 'IBM Plex Mono, monospace',
+          formatter: '{value}%',
+        },
+        splitLine: { lineStyle: { color: pal.splitLine } },
       },
       visualMap: {
         show: false,
         pieces: [
-          { gt: 0, color: '#10b981' },
-          { lte: 0, color: '#f43f5e' },
+          { gt: 0, color: pal.pos },
+          { lte: 0, color: pal.neg },
         ],
       },
       series: [
         {
-          name: `Excess vs ${refMeta.shortLabel}`,
+          name: `Excess vs ${refMeta.symbol}`,
           type: 'line',
           data: res.values,
           showSymbol: false,
-          lineStyle: { width: 2 },
-          areaStyle: { opacity: 0.18 },
+          lineStyle: { width: 1.9 },
+          areaStyle: { opacity: 0.12 },
           markLine: {
             silent: true,
             symbol: 'none',
             label: { show: false },
-            lineStyle: { color: '#64748b', type: 'dashed' },
+            lineStyle: { color: pal.refLine, type: 'dashed' },
             data: [{ yAxis: 0 }],
           },
         },
       ],
     };
-  }, [data.dates, portfolioSeries, refSeries, refMeta.shortLabel, rollingWindow, startDate, endDate]);
+  }, [data.dates, portfolioSeries, refSeries, refMeta.symbol, rollingWindow, startDate, endDate, pal]);
 
-  // Correlation Matrix Heatmap
   const corrOption = useMemo<echarts.EChartsCoreOption>(() => {
     const items = [
       { id: 'PORTFOLIO', label: 'PF', values: portfolioSeries },
@@ -274,11 +299,13 @@ export function RiskLabTab({
         label: h.symbol,
         values: data.prices[h.ticker] ?? [],
       })),
-      ...['EUNL.DE', 'VWCE.DE', 'V80A.DE', 'V60A.DE', 'V20A.DE'].map((t) => ({
-        id: t,
-        label: t.replace('.DE', ''),
-        values: data.prices[t] ?? [],
-      })),
+      ...['EUNL.DE', 'VWCE.DE', 'V80A.DE', 'V60A.DE', 'V20A.DE', 'IS3S.DE', 'IS3R.DE', 'IQQ0.DE'].map(
+        (t) => ({
+          id: t,
+          label: t.replace('.DE', ''),
+          values: data.prices[t] ?? [],
+        })
+      ),
     ];
 
     const labels = items.map((x) => x.label);
@@ -294,32 +321,37 @@ export function RiskLabTab({
       backgroundColor: 'transparent',
       tooltip: {
         position: 'top',
-        backgroundColor: '#0f172a',
-        borderColor: '#334155',
-        textStyle: { color: '#e2e8f0', fontSize: 12 },
+        backgroundColor: pal.tooltipBg,
+        borderColor: pal.tooltipBorder,
+        borderWidth: 1,
+        textStyle: { color: pal.tooltipText, fontSize: 11, fontFamily: 'IBM Plex Mono, monospace' },
         formatter: (p: { value: [number, number, number] }) =>
           `${labels[p.value[1]]} vs ${labels[p.value[0]]}: <b>${p.value[2].toFixed(2)}</b>`,
       },
-      grid: { left: 52, right: 16, top: 14, bottom: 48 },
+      grid: { left: 50, right: 14, top: 10, bottom: 44 },
       xAxis: {
         type: 'category',
         data: labels,
-        axisLabel: { color: '#cbd5e1', fontSize: 10, rotate: 30 },
-        splitArea: { show: true, areaStyle: { color: ['#0b1120', '#0f172a'] } },
+        axisLine: { show: false },
+        axisTick: { show: false },
+        axisLabel: { color: pal.text, fontSize: 10, fontFamily: 'IBM Plex Mono, monospace', rotate: 30 },
       },
       yAxis: {
         type: 'category',
         data: labels,
         inverse: true,
-        axisLabel: { color: '#cbd5e1', fontSize: 10 },
-        splitArea: { show: true, areaStyle: { color: ['#0b1120', '#0f172a'] } },
+        axisLine: { show: false },
+        axisTick: { show: false },
+        axisLabel: { color: pal.text, fontSize: 10, fontFamily: 'IBM Plex Mono, monospace' },
       },
       visualMap: {
         min: 0.2,
         max: 1.0,
         show: false,
         inRange: {
-          color: ['#0f172a', '#1e3a5f', '#0284c7', '#10b981'],
+          color: isDark
+            ? ['#1b1e23', '#233245', '#1d4ed8', '#15803d']
+            : ['#f4f4f1', '#dbe4ee', '#93b4d7', '#1e3a5f'],
         },
       },
       series: [
@@ -328,16 +360,17 @@ export function RiskLabTab({
           data: points,
           label: {
             show: true,
-            color: '#f8fafc',
-            fontSize: 10,
-            fontFamily: 'JetBrains Mono, monospace',
+            fontSize: 9,
+            fontFamily: 'IBM Plex Mono, monospace',
             formatter: (p: { value: [number, number, number] }) => p.value[2].toFixed(2),
+            color: (p: { value: [number, number, number] }) =>
+              isDark ? '#f1f3f5' : p.value[2] >= 0.78 ? '#ffffff' : '#111315',
           },
-          itemStyle: { borderColor: '#070b14', borderWidth: 2 },
+          itemStyle: { borderColor: isDark ? '#17191c' : '#ffffff', borderWidth: 1.5 },
         },
       ],
     };
-  }, [data, portfolioSeries, startDate, endDate]);
+  }, [data, portfolioSeries, startDate, endDate, pal, isDark]);
 
   const applyPreset = (mode: 'target' | 'noLev' | 'equal') => {
     if (mode === 'target') {
@@ -362,59 +395,57 @@ export function RiskLabTab({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Interactive Weight & Rebalancing Simulator */}
-      <div className="rounded-xl border border-slate-800/80 bg-slate-900/50 p-4">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+    <div className="space-y-5">
+      {/* Weight Simulator */}
+      <div className="panel p-4">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3">
           <div>
-            <h2 className="text-sm font-semibold text-slate-100">
-              Interactive Portfolio Weight Lab (Live Client-Side Simulation)
+            <h2 className="text-[13px] font-semibold text-ink">
+              Portfolio Weight Simulator
             </h2>
-            <p className="text-xs text-slate-400">
-              Adjust weights to test scenarios (e.g., removing 18MF 2x leverage or increasing SCV tilt)
+            <p className="text-[11px] text-mut">
+              Adjust holding weights live to compare against target allocation and {refMeta.shortLabel}
             </p>
           </div>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-1">
             <button
               onClick={() => applyPreset('target')}
-              className="flex items-center gap-1 rounded-lg bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-slate-700"
+              className="rounded-[2px] border border-hairline bg-[var(--bg-panel)] px-2 py-0.5 text-[11px] font-medium text-sec hover:text-ink"
             >
-              <RotateCcw className="h-3 w-3" />
               Reset Target
             </button>
             <button
               onClick={() => applyPreset('noLev')}
-              className="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-medium text-slate-300 ring-1 ring-slate-700 hover:bg-slate-800"
+              className="rounded-[2px] border border-hairline bg-[var(--bg-panel)] px-2 py-0.5 text-[11px] font-medium text-sec hover:text-ink"
             >
-              Unlevered (0% 18MF)
+              0% Leverage (No 18MF)
             </button>
             <button
               onClick={() => applyPreset('equal')}
-              className="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-medium text-slate-300 ring-1 ring-slate-700 hover:bg-slate-800"
+              className="rounded-[2px] border border-hairline bg-[var(--bg-panel)] px-2 py-0.5 text-[11px] font-medium text-sec hover:text-ink"
             >
-              Equal Weight (20% each)
+              Equal Weight
             </button>
           </div>
         </div>
 
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-          {/* Sliders */}
-          <div className="space-y-3 rounded-lg bg-slate-950/60 p-3.5 ring-1 ring-slate-800/70 lg:col-span-4">
+          <div className="panel-subtle space-y-3 p-3.5 lg:col-span-4">
             {data.config.holdings.map((h) => {
               const raw = simWeights[h.ticker] ?? 0;
               const normPct = totalSimWeight > 0 ? (raw / totalSimWeight) * 100 : 0;
               return (
                 <div key={h.ticker}>
                   <div className="mb-1 flex items-center justify-between text-xs">
-                    <span className="flex items-center gap-1.5 font-medium text-slate-200">
+                    <span className="flex items-center gap-1.5 text-ink">
                       <span
                         className="h-2 w-2 rounded-full"
                         style={{ backgroundColor: h.color }}
                       />
-                      <span className="font-mono">{h.symbol}</span>
-                      <span className="text-[11px] text-slate-500">({h.role})</span>
+                      <span className="font-mono font-semibold">{h.symbol}</span>
+                      <span className="text-[10px] text-mut">{h.role}</span>
                     </span>
-                    <span className="font-mono font-semibold text-sky-300">
+                    <span className="font-mono text-xs font-semibold text-ink">
                       {normPct.toFixed(1)}%
                     </span>
                   </div>
@@ -430,24 +461,18 @@ export function RiskLabTab({
                         [h.ticker]: Number(e.target.value),
                       }))
                     }
-                    className="h-1.5 w-full cursor-pointer accent-sky-400"
+                    className="h-1.5 w-full cursor-pointer accent-[var(--accent)]"
                   />
                 </div>
               );
             })}
 
-            <div className="border-t border-slate-800 pt-2.5 text-xs">
-              <div className="flex justify-between text-slate-400">
-                <span>Normalized Sum</span>
-                <span className="font-mono text-slate-200">100.0%</span>
-              </div>
-              <div className="mt-1 flex justify-between text-slate-400">
+            <div className="border-t border-hairline pt-2.5 text-xs">
+              <div className="flex justify-between text-mut">
                 <span>Simulated ÷ Target</span>
                 <span
                   className={`font-mono font-semibold ${
-                    (simVsTargetRatio.totalRelativeReturn ?? 0) >= 0
-                      ? 'text-emerald-400'
-                      : 'text-rose-400'
+                    (simVsTargetRatio.totalRelativeReturn ?? 0) >= 0 ? 'text-pos' : 'text-neg'
                   }`}
                 >
                   {fmtPct(simVsTargetRatio.totalRelativeReturn, 2, true)}
@@ -455,67 +480,67 @@ export function RiskLabTab({
               </div>
             </div>
 
-            {/* Compact side-by-side metrics */}
-            <table className="mt-2 w-full text-xs tabular-nums">
+            <table className="w-full text-xs tabular-nums">
               <thead>
-                <tr className="border-b border-slate-800 text-[10px] uppercase text-slate-500">
+                <tr className="border-b border-hairline text-[10px] uppercase tracking-wider text-mut">
                   <th className="py-1 text-left">Metric</th>
-                  <th className="py-1 text-right text-emerald-400">Sim</th>
-                  <th className="py-1 text-right text-sky-400">Target</th>
+                  <th className="py-1 text-right text-pos">Simulated</th>
+                  <th className="py-1 text-right text-ink">Target</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/50 font-mono text-[11px]">
+              <tbody className="divide-y divide-[var(--border-subtle)] font-mono text-[11px]">
                 <tr>
-                  <td className="py-1 text-slate-400">CAGR</td>
-                  <td className="py-1 text-right text-slate-100">{fmtPct(simMetrics?.cagr, 2, true)}</td>
-                  <td className="py-1 text-right text-slate-300">{fmtPct(targetMetrics?.cagr, 2, true)}</td>
+                  <td className="py-1 text-mut">CAGR</td>
+                  <td className="py-1 text-right text-ink">{fmtPct(simMetrics?.cagr, 2, true)}</td>
+                  <td className="py-1 text-right text-sec">{fmtPct(targetMetrics?.cagr, 2, true)}</td>
                 </tr>
                 <tr>
-                  <td className="py-1 text-slate-400">Volatility</td>
-                  <td className="py-1 text-right text-slate-100">{fmtPct(simMetrics?.volatility, 2)}</td>
-                  <td className="py-1 text-right text-slate-300">{fmtPct(targetMetrics?.volatility, 2)}</td>
+                  <td className="py-1 text-mut">Volatility</td>
+                  <td className="py-1 text-right text-ink">{fmtPct(simMetrics?.volatility, 2)}</td>
+                  <td className="py-1 text-right text-sec">{fmtPct(targetMetrics?.volatility, 2)}</td>
                 </tr>
                 <tr>
-                  <td className="py-1 text-slate-400">Max DD</td>
-                  <td className="py-1 text-right text-rose-400">{fmtPct(simMetrics?.maxDrawdown, 2)}</td>
-                  <td className="py-1 text-right text-rose-300">{fmtPct(targetMetrics?.maxDrawdown, 2)}</td>
+                  <td className="py-1 text-mut">Max DD</td>
+                  <td className="py-1 text-right text-neg">{fmtPct(simMetrics?.maxDrawdown, 2)}</td>
+                  <td className="py-1 text-right text-neg">{fmtPct(targetMetrics?.maxDrawdown, 2)}</td>
                 </tr>
                 <tr>
-                  <td className="py-1 text-slate-400">Sharpe</td>
-                  <td className="py-1 text-right text-slate-100">{fmtNum(simMetrics?.sharpe, 2)}</td>
-                  <td className="py-1 text-right text-slate-300">{fmtNum(targetMetrics?.sharpe, 2)}</td>
+                  <td className="py-1 text-mut">Sharpe</td>
+                  <td className="py-1 text-right text-ink">{fmtNum(simMetrics?.sharpe, 2)}</td>
+                  <td className="py-1 text-right text-sec">{fmtNum(targetMetrics?.sharpe, 2)}</td>
                 </tr>
               </tbody>
             </table>
           </div>
 
           <div className="lg:col-span-8">
-            <EChartBox option={simOption} height={355} />
+            <EChartBox option={simOption} height={345} />
           </div>
         </div>
       </div>
 
       {/* Drawdowns + Rolling Excess Return */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <div className="rounded-xl border border-slate-800/80 bg-slate-900/50 p-4 lg:col-span-6">
+        <div className="panel p-4 lg:col-span-6">
           <div className="mb-2">
-            <h3 className="text-sm font-semibold text-slate-100">
-              Underwater Drawdowns — Portfolio vs. Benchmarks
+            <h3 className="text-[13px] font-semibold text-ink">
+              Underwater Drawdowns
             </h3>
-            <p className="text-xs text-slate-400">
-              Peak-to-trough decline in EUR (includes LifeStrategy 80% &amp; 60%)
+            <p className="text-[11px] text-mut">
+              Peak-to-trough decline in EUR across Portfolio, MSCI World, FTSE All-World &amp;
+              LifeStrategy
             </p>
           </div>
-          <EChartBox option={drawdownOption} height={300} />
+          <EChartBox option={drawdownOption} height={295} />
         </div>
 
-        <div className="rounded-xl border border-slate-800/80 bg-slate-900/50 p-4 lg:col-span-6">
+        <div className="panel p-4 lg:col-span-6">
           <div className="mb-2 flex items-start justify-between gap-2">
             <div>
-              <h3 className="text-sm font-semibold text-slate-100">
+              <h3 className="text-[13px] font-semibold text-ink">
                 Rolling Annualized Excess Return vs. {refMeta.shortLabel}
               </h3>
-              <p className="text-xs text-slate-400">
+              <p className="text-[11px] text-mut">
                 Portfolio annualized return minus benchmark over trailing window
               </p>
             </div>
@@ -528,10 +553,10 @@ export function RiskLabTab({
                 <button
                   key={days}
                   onClick={() => setRollingWindow(Number(days))}
-                  className={`rounded px-2 py-0.5 text-[11px] font-medium ${
+                  className={`rounded-[2px] border px-2 py-0.5 text-[11px] font-medium ${
                     rollingWindow === days
-                      ? 'bg-sky-500/25 text-sky-200 ring-1 ring-sky-400/40'
-                      : 'bg-slate-900 text-slate-400 ring-1 ring-slate-800'
+                      ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                      : 'border-hairline bg-[var(--bg-panel)] text-sec hover:text-ink'
                   }`}
                 >
                   {label}
@@ -539,21 +564,22 @@ export function RiskLabTab({
               ))}
             </div>
           </div>
-          <EChartBox option={rollingExcessOption} height={300} />
+          <EChartBox option={rollingExcessOption} height={295} />
         </div>
       </div>
 
       {/* Correlation Heatmap */}
-      <div className="rounded-xl border border-slate-800/80 bg-slate-900/50 p-4">
+      <div className="panel p-4">
         <div className="mb-2">
-          <h3 className="text-sm font-semibold text-slate-100">
+          <h3 className="text-[13px] font-semibold text-ink">
             Daily Return Correlation Matrix (EUR)
           </h3>
-          <p className="text-xs text-slate-400">
-            Diversification across factor sleeves, global equity benchmarks, and LifeStrategy funds
+          <p className="text-[11px] text-mut">
+            Portfolio, holdings, core benchmarks, LifeStrategy funds, and UCITS Value / Momentum /
+            Min Vol ETFs
           </p>
         </div>
-        <EChartBox option={corrOption} height={390} />
+        <EChartBox option={corrOption} height={430} />
       </div>
     </div>
   );

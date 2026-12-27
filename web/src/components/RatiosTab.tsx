@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
-import { ArrowLeftRight, TrendingDown, TrendingUp } from 'lucide-react';
+import { ArrowLeftRight } from 'lucide-react';
 import type * as echarts from 'echarts';
 import type { DashboardData, RatioPreset } from '../types';
 import {
   buildInstrumentOptions,
   computeRatioAnalysis,
   fmtPct,
+  getChartPalette,
   getInstrumentMeta,
   getSeriesById,
 } from '../utils/analytics';
@@ -19,7 +20,10 @@ interface RatiosTabProps {
   numerator: string;
   denominator: string;
   onChangePair: (num: string, den: string) => void;
+  isDark: boolean;
 }
+
+type GridFilter = 'all' | 'portfolio' | 'lifestrategy' | 'sleeve' | 'ucits_factor';
 
 export function RatiosTab({
   data,
@@ -29,15 +33,15 @@ export function RatiosTab({
   numerator,
   denominator,
   onChangePair,
+  isDark,
 }: RatiosTabProps) {
   const [indexedMode, setIndexedMode] = useState<boolean>(true);
   const [showSma50, setShowSma50] = useState<boolean>(true);
   const [showSma200, setShowSma200] = useState<boolean>(true);
   const [logScale, setLogScale] = useState<boolean>(false);
-  const [gridFilter, setGridFilter] = useState<'all' | 'portfolio' | 'lifestrategy' | 'factor'>(
-    'all'
-  );
+  const [gridFilter, setGridFilter] = useState<GridFilter>('all');
 
+  const pal = useMemo(() => getChartPalette(isDark), [isDark]);
   const options = useMemo(() => buildInstrumentOptions(data), [data]);
   const numMeta = useMemo(() => getInstrumentMeta(data, numerator), [data, numerator]);
   const denMeta = useMemo(() => getInstrumentMeta(data, denominator), [data, denominator]);
@@ -61,7 +65,7 @@ export function RatiosTab({
     const sma50Data = indexedMode ? analysis.sma50Indexed : analysis.sma50Raw;
     const sma200Data = indexedMode ? analysis.sma200Indexed : analysis.sma200Raw;
     const isPos = (analysis.totalRelativeReturn ?? 0) >= 0;
-    const stroke = isPos ? '#10b981' : '#f43f5e';
+    const stroke = isPos ? pal.pos : pal.neg;
 
     const series: echarts.SeriesOption[] = [
       {
@@ -69,28 +73,15 @@ export function RatiosTab({
         type: 'line',
         data: mainData,
         showSymbol: false,
-        lineStyle: { width: 2.4, color: stroke },
+        lineStyle: { width: 2.2, color: stroke },
         itemStyle: { color: stroke },
-        areaStyle: {
-          color: {
-            type: 'linear',
-            x: 0,
-            y: 0,
-            x2: 0,
-            y2: 1,
-            colorStops: [
-              { offset: 0, color: isPos ? 'rgba(16,185,129,0.20)' : 'rgba(244,63,94,0.20)' },
-              { offset: 1, color: 'rgba(15,23,42,0)' },
-            ],
-          },
-        },
         ...(indexedMode
           ? {
               markLine: {
                 silent: true,
                 symbol: 'none',
-                lineStyle: { color: '#64748b', type: 'dashed', width: 1 },
-                label: { formatter: '100', color: '#94a3b8', fontSize: 10 },
+                lineStyle: { color: pal.refLine, type: 'dashed', width: 1 },
+                label: { formatter: '100', color: pal.muted, fontSize: 10 },
                 data: [{ yAxis: 100 }],
               },
             }
@@ -104,8 +95,8 @@ export function RatiosTab({
         type: 'line',
         data: sma50Data,
         showSymbol: false,
-        lineStyle: { width: 1.4, color: '#f59e0b' },
-        itemStyle: { color: '#f59e0b' },
+        lineStyle: { width: 1.3, color: pal.sma50 },
+        itemStyle: { color: pal.sma50 },
       });
     }
     if (showSma200) {
@@ -114,8 +105,8 @@ export function RatiosTab({
         type: 'line',
         data: sma200Data,
         showSymbol: false,
-        lineStyle: { width: 1.5, color: '#a78bfa', type: 'dashed' },
-        itemStyle: { color: '#a78bfa' },
+        lineStyle: { width: 1.4, color: pal.sma200, type: 'dashed' },
+        itemStyle: { color: pal.sma200 },
       });
     }
 
@@ -123,73 +114,94 @@ export function RatiosTab({
       backgroundColor: 'transparent',
       tooltip: {
         trigger: 'axis',
-        backgroundColor: '#0f172a',
-        borderColor: '#334155',
-        textStyle: { color: '#e2e8f0', fontSize: 12 },
+        backgroundColor: pal.tooltipBg,
+        borderColor: pal.tooltipBorder,
+        borderWidth: 1,
+        textStyle: { color: pal.tooltipText, fontSize: 11, fontFamily: 'IBM Plex Mono, monospace' },
         valueFormatter: (v: unknown) =>
           typeof v === 'number' ? (indexedMode ? v.toFixed(2) : v.toFixed(4)) : '—',
       },
       legend: {
         top: 0,
-        textStyle: { color: '#94a3b8', fontSize: 11 },
-        itemWidth: 14,
-        itemHeight: 3,
+        left: 0,
+        textStyle: { color: pal.muted, fontSize: 11 },
+        icon: 'rect',
+        itemWidth: 12,
+        itemHeight: 2,
       },
-      grid: { left: 54, right: 20, top: 36, bottom: 52 },
+      grid: { left: 50, right: 16, top: 34, bottom: 48 },
       xAxis: {
         type: 'category',
         data: analysis.dates,
-        axisLine: { lineStyle: { color: '#334155' } },
-        axisLabel: { color: '#64748b', fontSize: 11 },
+        axisLine: { lineStyle: { color: pal.axisLine } },
+        axisTick: { show: false },
+        axisLabel: { color: pal.muted, fontSize: 10, fontFamily: 'IBM Plex Mono, monospace' },
       },
       yAxis: {
         type: logScale ? 'log' : 'value',
         scale: true,
         axisLabel: {
-          color: '#64748b',
-          fontSize: 11,
+          color: pal.muted,
+          fontSize: 10,
+          fontFamily: 'IBM Plex Mono, monospace',
           formatter: (val: number) => (indexedMode ? val.toFixed(0) : val.toFixed(3)),
         },
-        splitLine: { lineStyle: { color: '#1e293b', type: 'dashed' } },
+        splitLine: { lineStyle: { color: pal.splitLine } },
       },
       dataZoom: [
         { type: 'inside', start: 0, end: 100 },
         {
           type: 'slider',
-          height: 18,
-          bottom: 8,
-          borderColor: '#1e293b',
-          backgroundColor: '#0b1120',
-          fillerColor: 'rgba(56, 189, 248, 0.15)',
-          textStyle: { color: '#64748b', fontSize: 10 },
+          height: 16,
+          bottom: 6,
+          borderColor: pal.zoomBorder,
+          backgroundColor: pal.zoomBg,
+          fillerColor: pal.zoomFiller,
+          textStyle: { color: pal.muted, fontSize: 10 },
         },
       ],
       series,
     };
-  }, [analysis, indexedMode, showSma50, showSma200, logScale, numMeta.shortLabel, denMeta.shortLabel]);
+  }, [
+    analysis,
+    indexedMode,
+    showSma50,
+    showSma200,
+    logScale,
+    numMeta.shortLabel,
+    denMeta.shortLabel,
+    pal,
+  ]);
 
   const relDrawdownOption = useMemo<echarts.EChartsCoreOption>(() => {
     return {
       backgroundColor: 'transparent',
       tooltip: {
         trigger: 'axis',
-        backgroundColor: '#0f172a',
-        borderColor: '#334155',
-        textStyle: { color: '#e2e8f0', fontSize: 12 },
+        backgroundColor: pal.tooltipBg,
+        borderColor: pal.tooltipBorder,
+        borderWidth: 1,
+        textStyle: { color: pal.tooltipText, fontSize: 11, fontFamily: 'IBM Plex Mono, monospace' },
         valueFormatter: (v: unknown) => (typeof v === 'number' ? `${v.toFixed(2)}%` : '—'),
       },
-      grid: { left: 54, right: 20, top: 14, bottom: 26 },
+      grid: { left: 50, right: 16, top: 12, bottom: 24 },
       xAxis: {
         type: 'category',
         data: analysis.dates,
-        axisLine: { lineStyle: { color: '#334155' } },
-        axisLabel: { color: '#64748b', fontSize: 10 },
+        axisLine: { lineStyle: { color: pal.axisLine } },
+        axisTick: { show: false },
+        axisLabel: { color: pal.muted, fontSize: 10, fontFamily: 'IBM Plex Mono, monospace' },
       },
       yAxis: {
         type: 'value',
         max: 0,
-        axisLabel: { color: '#64748b', fontSize: 10, formatter: '{value}%' },
-        splitLine: { lineStyle: { color: '#1e293b', type: 'dashed' } },
+        axisLabel: {
+          color: pal.muted,
+          fontSize: 10,
+          fontFamily: 'IBM Plex Mono, monospace',
+          formatter: '{value}%',
+        },
+        splitLine: { lineStyle: { color: pal.splitLine } },
       },
       series: [
         {
@@ -197,15 +209,14 @@ export function RatiosTab({
           type: 'line',
           data: analysis.relativeDrawdown,
           showSymbol: false,
-          lineStyle: { width: 1.5, color: '#f43f5e' },
-          itemStyle: { color: '#f43f5e' },
-          areaStyle: { color: 'rgba(244, 63, 94, 0.22)' },
+          lineStyle: { width: 1.4, color: pal.neg },
+          itemStyle: { color: pal.neg },
+          areaStyle: { color: isDark ? 'rgba(248,113,113,0.16)' : 'rgba(185,28,28,0.10)' },
         },
       ],
     };
-  }, [analysis.dates, analysis.relativeDrawdown]);
+  }, [analysis.dates, analysis.relativeDrawdown, pal, isDark]);
 
-  // Precompute all preset ratio cards for the Matrix Grid
   const presetCards = useMemo(() => {
     return data.config.ratioPresets.map((preset) => {
       const a = getSeriesById(data, preset.numerator, portfolioSeries);
@@ -233,22 +244,22 @@ export function RatiosTab({
   }, [options]);
 
   const tone = (v?: number | null) =>
-    v == null ? 'text-slate-400' : v >= 0 ? 'text-emerald-400' : 'text-rose-400';
+    v == null ? 'text-mut' : v >= 0 ? 'text-pos' : 'text-neg';
 
   return (
-    <div className="space-y-6">
-      {/* Custom Ratio Explorer Card */}
-      <div className="rounded-xl border border-slate-800/80 bg-slate-900/50 p-4">
-        <div className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-800/70 pb-4">
+    <div className="space-y-5">
+      {/* Custom Ratio Explorer */}
+      <div className="panel p-4">
+        <div className="flex flex-wrap items-end justify-between gap-3 border-b border-hairline pb-3.5">
           <div className="flex flex-wrap items-end gap-2">
             <div>
-              <label className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400">
-                Numerator (Strength)
+              <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-mut">
+                Numerator
               </label>
               <select
                 value={numerator}
                 onChange={(e) => onChangePair(e.target.value, denominator)}
-                className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-medium text-slate-100 focus:border-sky-500 focus:outline-none"
+                className="input-flat px-2.5 py-1.5 text-xs font-medium"
               >
                 {Object.entries(groupedOptions).map(([grp, list]) => (
                   <optgroup key={grp} label={grp}>
@@ -265,19 +276,19 @@ export function RatiosTab({
             <button
               title="Invert Ratio (Swap Numerator & Denominator)"
               onClick={() => onChangePair(denominator, numerator)}
-              className="mb-0.5 flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-300 transition hover:border-sky-500 hover:text-sky-300"
+              className="input-flat flex h-[30px] w-8 items-center justify-center text-sec hover:text-ink"
             >
-              <ArrowLeftRight className="h-4 w-4" />
+              <ArrowLeftRight className="h-3.5 w-3.5" />
             </button>
 
             <div>
-              <label className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-slate-400">
-                Denominator (Benchmark)
+              <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-mut">
+                Denominator
               </label>
               <select
                 value={denominator}
                 onChange={(e) => onChangePair(numerator, e.target.value)}
-                className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-medium text-slate-100 focus:border-sky-500 focus:outline-none"
+                className="input-flat px-2.5 py-1.5 text-xs font-medium"
               >
                 {Object.entries(groupedOptions).map(([grp, list]) => (
                   <optgroup key={grp} label={grp}>
@@ -292,48 +303,29 @@ export function RatiosTab({
             </div>
           </div>
 
-          {/* Chart Display Toggles */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              onClick={() => setIndexedMode(true)}
-              className={`rounded-lg px-2.5 py-1 text-xs font-medium ${
-                indexedMode
-                  ? 'bg-sky-500/25 text-sky-200 ring-1 ring-sky-400/40'
-                  : 'bg-slate-900 text-slate-400 ring-1 ring-slate-800 hover:text-slate-200'
-              }`}
-            >
+          <div className="flex flex-wrap items-center gap-1">
+            <FlatToggle active={indexedMode} onClick={() => setIndexedMode(true)}>
               Indexed (100)
-            </button>
-            <button
-              onClick={() => setIndexedMode(false)}
-              className={`rounded-lg px-2.5 py-1 text-xs font-medium ${
-                !indexedMode
-                  ? 'bg-sky-500/25 text-sky-200 ring-1 ring-sky-400/40'
-                  : 'bg-slate-900 text-slate-400 ring-1 ring-slate-800 hover:text-slate-200'
-              }`}
-            >
+            </FlatToggle>
+            <FlatToggle active={!indexedMode} onClick={() => setIndexedMode(false)}>
               Raw Ratio
-            </button>
-            <span className="mx-1 h-4 w-px bg-slate-800" />
-            <TogglePill active={showSma50} color="#f59e0b" onClick={() => setShowSma50((v) => !v)}>
+            </FlatToggle>
+            <span className="mx-1 h-4 w-px bg-[var(--border-main)]" />
+            <FlatToggle active={showSma50} dot={pal.sma50} onClick={() => setShowSma50((v) => !v)}>
               SMA 50
-            </TogglePill>
-            <TogglePill
-              active={showSma200}
-              color="#a78bfa"
-              onClick={() => setShowSma200((v) => !v)}
-            >
+            </FlatToggle>
+            <FlatToggle active={showSma200} dot={pal.sma200} onClick={() => setShowSma200((v) => !v)}>
               SMA 200
-            </TogglePill>
-            <TogglePill active={logScale} color="#38bdf8" onClick={() => setLogScale((v) => !v)}>
+            </FlatToggle>
+            <FlatToggle active={logScale} onClick={() => setLogScale((v) => !v)}>
               Log
-            </TogglePill>
+            </FlatToggle>
           </div>
         </div>
 
-        {/* Ratio Stats Strip */}
-        <div className="grid grid-cols-2 gap-3 py-3 sm:grid-cols-3 lg:grid-cols-6">
-          <MiniStat
+        {/* Hairline Ratio Stats Strip */}
+        <div className="mb-3 grid grid-cols-2 divide-y divide-[var(--border-subtle)] border-b border-hairline sm:grid-cols-3 lg:grid-cols-6 lg:divide-x lg:divide-y-0">
+          <StatCell
             label="Latest Ratio"
             value={
               indexedMode
@@ -346,86 +338,83 @@ export function RatiosTab({
             }
             sub={`Since ${analysis.effectiveStartDate ?? '—'}`}
           />
-          <MiniStat
+          <StatCell
             label="Relative Return"
             value={fmtPct(analysis.totalRelativeReturn, 2, true)}
             valueClass={tone(analysis.totalRelativeReturn)}
-            sub={`Ann: ${fmtPct(analysis.annualizedRelativeReturn, 2, true)}`}
+            sub={`Ann. ${fmtPct(analysis.annualizedRelativeReturn, 2, true)}`}
           />
-          <MiniStat
+          <StatCell
             label="vs 50D SMA"
             value={fmtPct(analysis.vsSma50, 2, true)}
             valueClass={tone(analysis.vsSma50)}
-            sub={analysis.vsSma50 != null && analysis.vsSma50 >= 0 ? 'Short-term uptrend' : 'Below 50D trend'}
+            sub={analysis.vsSma50 != null && analysis.vsSma50 >= 0 ? 'Above 50D' : 'Below 50D'}
           />
-          <MiniStat
+          <StatCell
             label="vs 200D SMA"
             value={fmtPct(analysis.vsSma200, 2, true)}
             valueClass={tone(analysis.vsSma200)}
-            sub={analysis.vsSma200 != null && analysis.vsSma200 >= 0 ? 'Long-term uptrend' : 'Below 200D trend'}
+            sub={analysis.vsSma200 != null && analysis.vsSma200 >= 0 ? 'Above 200D' : 'Below 200D'}
           />
-          <MiniStat
+          <StatCell
             label="Max Relative DD"
             value={fmtPct(analysis.maxRelativeDrawdown, 2)}
-            valueClass="text-rose-400"
-            sub={`Cur Rel DD: ${fmtPct(analysis.currentRelativeDrawdown, 2)}`}
+            valueClass="text-neg"
+            sub={`Current: ${fmtPct(analysis.currentRelativeDrawdown, 2)}`}
           />
-          <MiniStat
-            label="Range (Idx)"
+          <StatCell
+            label="Window Range"
             value={
               analysis.lowIndexed != null && analysis.highIndexed != null
                 ? `${analysis.lowIndexed.toFixed(1)} – ${analysis.highIndexed.toFixed(1)}`
                 : '—'
             }
-            sub="Window Low / High"
+            sub="Min / Max (Idx)"
           />
         </div>
 
-        {/* Main Ratio Plot */}
-        <EChartBox option={mainRatioOption} height={360} />
+        <EChartBox option={mainRatioOption} height={350} />
 
-        {/* Relative Underwater Drawdown Plot */}
-        <div className="mt-3 border-t border-slate-800/70 pt-3">
+        <div className="mt-3 border-t border-hairline-subtle pt-3">
           <div className="mb-1 flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-300">
-              Relative Drawdown ({numMeta.shortLabel} ÷ {denMeta.shortLabel} from Peak)
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-mut">
+              Relative Drawdown ({numMeta.shortLabel} ÷ {denMeta.shortLabel} from peak)
             </span>
-            <span className="font-mono text-[11px] text-slate-500">
-              Measures factor / relative underperformance cycles
+            <span className="font-mono text-[10px] text-mut">
+              Tracks periods of relative underperformance
             </span>
           </div>
-          <EChartBox option={relDrawdownOption} height={150} />
+          <EChartBox option={relDrawdownOption} height={140} />
         </div>
       </div>
 
-      {/* Ratio Charts Matrix (Small Multiples) */}
+      {/* Small Multiples Ratio Matrix */}
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-sm font-semibold text-slate-100">
-              Ratio Charts Matrix — Benchmarks, LifeStrategy &amp; Factor Premia
-            </h2>
-            <p className="text-xs text-slate-400">
-              Every card shows the indexed ratio (100 baseline) + 200D SMA. Click any card to load
-              it into the explorer above.
+            <h2 className="text-[13px] font-semibold text-ink">Ratio Matrix</h2>
+            <p className="text-[11px] text-mut">
+              Indexed ratios (100 baseline) with 200D SMA. Select any card to load it in the
+              explorer above.
             </p>
           </div>
-          <div className="flex gap-1">
+          <div className="flex flex-wrap gap-1">
             {(
               [
-                ['all', 'All (13)'],
+                ['all', `All (${presetCards.length})`],
                 ['portfolio', 'Core Benchmarks'],
-                ['lifestrategy', 'Vanguard LifeStrategy'],
-                ['factor', 'Factor Premia'],
+                ['lifestrategy', 'LifeStrategy'],
+                ['sleeve', 'Portfolio Sleeves'],
+                ['ucits_factor', 'UCITS Factors'],
               ] as const
             ).map(([key, label]) => (
               <button
                 key={key}
                 onClick={() => setGridFilter(key)}
-                className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                className={`rounded-[2px] border px-2 py-0.5 text-[11px] font-medium transition-colors ${
                   gridFilter === key
-                    ? 'bg-sky-500/25 text-sky-200 ring-1 ring-sky-400/40'
-                    : 'bg-slate-900 text-slate-400 ring-1 ring-slate-800 hover:text-slate-200'
+                    ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                    : 'border-hairline bg-[var(--bg-panel)] text-sec hover:text-ink'
                 }`}
               >
                 {label}
@@ -434,7 +423,7 @@ export function RatiosTab({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3">
           {filteredCards.map(({ preset, res }) => (
             <RatioMiniCard
               key={preset.id}
@@ -445,9 +434,8 @@ export function RatiosTab({
               totalRel={res.totalRelativeReturn}
               vsSma200={res.vsSma200}
               effectiveStart={res.effectiveStartDate}
-              isSelected={
-                preset.numerator === numerator && preset.denominator === denominator
-              }
+              isSelected={preset.numerator === numerator && preset.denominator === denominator}
+              isDark={isDark}
               onClick={() => onChangePair(preset.numerator, preset.denominator)}
             />
           ))}
@@ -466,6 +454,7 @@ function RatioMiniCard({
   vsSma200,
   effectiveStart,
   isSelected,
+  isDark,
   onClick,
 }: {
   preset: RatioPreset;
@@ -476,21 +465,24 @@ function RatioMiniCard({
   vsSma200: number | null;
   effectiveStart: string | null;
   isSelected: boolean;
+  isDark: boolean;
   onClick: () => void;
 }) {
+  const pal = useMemo(() => getChartPalette(isDark), [isDark]);
   const isPos = (totalRel ?? 0) >= 0;
-  const stroke = isPos ? '#10b981' : '#f43f5e';
+  const stroke = isPos ? pal.pos : pal.neg;
 
   const option = useMemo<echarts.EChartsCoreOption>(
     () => ({
       backgroundColor: 'transparent',
       animation: false,
-      grid: { left: 36, right: 8, top: 10, bottom: 20 },
+      grid: { left: 34, right: 6, top: 8, bottom: 18 },
       tooltip: {
         trigger: 'axis',
-        backgroundColor: '#0f172a',
-        borderColor: '#334155',
-        textStyle: { color: '#e2e8f0', fontSize: 11 },
+        backgroundColor: pal.tooltipBg,
+        borderColor: pal.tooltipBorder,
+        borderWidth: 1,
+        textStyle: { color: pal.tooltipText, fontSize: 10, fontFamily: 'IBM Plex Mono, monospace' },
         valueFormatter: (v: unknown) => (typeof v === 'number' ? v.toFixed(2) : '—'),
       },
       xAxis: {
@@ -498,13 +490,18 @@ function RatioMiniCard({
         data: dates,
         axisLine: { show: false },
         axisTick: { show: false },
-        axisLabel: { color: '#64748b', fontSize: 9, interval: Math.floor(dates.length / 3) },
+        axisLabel: {
+          color: pal.muted,
+          fontSize: 9,
+          fontFamily: 'IBM Plex Mono, monospace',
+          interval: Math.floor(dates.length / 3),
+        },
       },
       yAxis: {
         type: 'value',
         scale: true,
-        axisLabel: { color: '#64748b', fontSize: 9 },
-        splitLine: { lineStyle: { color: '#1e293b', type: 'dotted' } },
+        axisLabel: { color: pal.muted, fontSize: 9, fontFamily: 'IBM Plex Mono, monospace' },
+        splitLine: { lineStyle: { color: pal.splitLine } },
       },
       series: [
         {
@@ -512,15 +509,12 @@ function RatioMiniCard({
           type: 'line',
           data: indexedRatio,
           showSymbol: false,
-          lineStyle: { width: 1.8, color: stroke },
-          areaStyle: {
-            color: isPos ? 'rgba(16,185,129,0.12)' : 'rgba(244,63,94,0.12)',
-          },
+          lineStyle: { width: 1.7, color: stroke },
           markLine: {
             silent: true,
             symbol: 'none',
             label: { show: false },
-            lineStyle: { color: '#475569', type: 'dashed', width: 1 },
+            lineStyle: { color: pal.refLine, type: 'dashed', width: 1 },
             data: [{ yAxis: 100 }],
           },
         },
@@ -529,52 +523,45 @@ function RatioMiniCard({
           type: 'line',
           data: sma200,
           showSymbol: false,
-          lineStyle: { width: 1.1, color: '#a78bfa', type: 'dashed' },
+          lineStyle: { width: 1.1, color: pal.sma200, type: 'dashed' },
         },
       ],
     }),
-    [dates, indexedRatio, sma200, stroke, isPos]
+    [dates, indexedRatio, sma200, stroke, pal]
   );
 
   return (
     <div
       onClick={onClick}
-      className={`cursor-pointer rounded-xl border p-3.5 transition ${
+      className={`panel cursor-pointer p-3 transition-colors ${
         isSelected
-          ? 'border-sky-500/70 bg-sky-950/25 ring-1 ring-sky-500/40'
-          : 'border-slate-800/80 bg-slate-900/50 hover:border-slate-700 hover:bg-slate-900/80'
+          ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+          : 'hover:border-[var(--text-muted)]'
       }`}
     >
       <div className="mb-1 flex items-start justify-between gap-2">
-        <div>
-          <div className="text-xs font-semibold text-slate-100">{preset.label}</div>
-          <div className="text-[11px] text-slate-400">{preset.subtitle}</div>
+        <div className="min-w-0">
+          <div className="truncate text-xs font-semibold text-ink">{preset.label}</div>
+          <div className="truncate text-[10px] text-mut">{preset.subtitle}</div>
         </div>
-        <div
-          className={`flex items-center gap-0.5 rounded-md px-2 py-0.5 font-mono text-xs font-semibold ${
-            isPos
-              ? 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30'
-              : 'bg-rose-500/15 text-rose-300 ring-1 ring-rose-500/30'
+        <span
+          className={`shrink-0 font-mono text-xs font-semibold tabular-nums ${
+            isPos ? 'text-pos' : 'text-neg'
           }`}
         >
-          {isPos ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
           {fmtPct(totalRel, 1, true)}
-        </div>
+        </span>
       </div>
 
-      <EChartBox option={option} height={145} />
+      <EChartBox option={option} height={135} />
 
-      <div className="mt-1 flex items-center justify-between text-[10px] text-slate-500">
-        <span className="font-mono">Since {effectiveStart ?? '—'}</span>
-        <span className="font-mono">
+      <div className="mt-1 flex items-center justify-between border-t border-hairline-subtle pt-1 font-mono text-[10px] text-mut">
+        <span>Since {effectiveStart ?? '—'}</span>
+        <span>
           vs 200D:{' '}
           <span
             className={
-              vsSma200 == null
-                ? 'text-slate-400'
-                : vsSma200 >= 0
-                  ? 'text-emerald-400'
-                  : 'text-rose-400'
+              vsSma200 == null ? 'text-mut' : vsSma200 >= 0 ? 'text-pos' : 'text-neg'
             }
           >
             {fmtPct(vsSma200, 1, true)}
@@ -585,37 +572,42 @@ function RatioMiniCard({
   );
 }
 
-function TogglePill({
+function FlatToggle({
   active,
-  color,
+  dot,
   onClick,
   children,
 }: {
   active: boolean;
-  color: string;
+  dot?: string;
   onClick: () => void;
   children: React.ReactNode;
 }) {
   return (
     <button
       onClick={onClick}
-      className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+      className={`flex items-center gap-1.5 rounded-[2px] border px-2 py-1 text-[11px] font-medium transition-colors ${
         active
-          ? 'bg-slate-800 text-slate-100 ring-1 ring-slate-600'
-          : 'bg-slate-950/60 text-slate-500 ring-1 ring-slate-800 hover:text-slate-300'
+          ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-ink'
+          : 'border-hairline bg-[var(--bg-panel)] text-mut hover:text-ink'
       }`}
     >
-      <span className="h-2 w-2 rounded-full" style={{ backgroundColor: active ? color : '#475569' }} />
+      {dot && (
+        <span
+          className="h-1.5 w-1.5 rounded-full"
+          style={{ backgroundColor: active ? dot : '#a1a1aa' }}
+        />
+      )}
       {children}
     </button>
   );
 }
 
-function MiniStat({
+function StatCell({
   label,
   value,
   sub,
-  valueClass = 'text-slate-100',
+  valueClass = 'text-ink',
 }: {
   label: string;
   value: string;
@@ -623,10 +615,12 @@ function MiniStat({
   valueClass?: string;
 }) {
   return (
-    <div className="rounded-lg bg-slate-950/60 px-3 py-2 ring-1 ring-slate-800/70">
-      <div className="text-[10px] uppercase tracking-wider text-slate-500">{label}</div>
-      <div className={`mt-0.5 font-mono text-sm font-bold tabular-nums ${valueClass}`}>{value}</div>
-      <div className="font-mono text-[10px] text-slate-500">{sub}</div>
+    <div className="px-3 py-2.5">
+      <div className="text-[10px] font-semibold uppercase tracking-wider text-mut">{label}</div>
+      <div className={`mt-0.5 font-mono text-sm font-semibold tabular-nums ${valueClass}`}>
+        {value}
+      </div>
+      <div className="font-mono text-[10px] text-mut">{sub}</div>
     </div>
   );
 }

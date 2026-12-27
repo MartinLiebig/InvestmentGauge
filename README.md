@@ -12,13 +12,14 @@ Static, cron-updated multi-factor ETF & ratio dashboard deployed to **GitHub Pag
 | **ZPRX.DE** | 10% | SPDR MSCI Europe Small Cap Value (`IE00BSPLC298`) | Europe Size + Value |
 | **18MF.DE** | 10% | Amundi MSCI USA Daily (2x) Leveraged (`FR0010755611`) | 2x US Market Beta |
 
-Default comparison window starts **01.01.2020** (with a one-click **LifeStrategy+** preset starting **2020-12-10** for exact common-date comparison with Vanguard LifeStrategy 20/40/60/80%).
+Default comparison window starts **01.11.2020** (with a one-click **LifeStrategy+** preset starting **2020-12-10** for exact common-date comparison with Vanguard LifeStrategy 20/40/60/80%).
 
 ## Benchmarks Included
 
 - **Core Equity:** `EUNL.DE` (iShares Core MSCI World), `VWCE.DE` (Vanguard FTSE All-World), `SPYI.DE` (SPDR MSCI ACWI IMI)
 - **Vanguard LifeStrategy (Acc):** `V80A.DE` (80%), `V60A.DE` (60%), `V40A.DE` (40%), `V20A.DE` (20%)
-- **Regional Factor-Sleeve Benchmarks:** `SXR8.DE` (S&P 500), `EUNK.DE` (MSCI Europe), `IS3N.DE` (MSCI EM IMI)
+- **UCITS Single-Factor ETFs (MSCI World):** `IS3S.DE` (Value), `IS3T.DE` (Size), `IUSN.DE` (Small Cap), `IS3Q.DE` (Quality), `IS3R.DE` (Momentum), `IQQ0.DE` (Minimum Volatility)
+- **Regional Peer Benchmarks:** `SXR8.DE` (S&P 500), `EUNK.DE` (MSCI Europe), `IS3N.DE` (MSCI EM IMI)
 
 ## Features
 
