@@ -152,10 +152,18 @@ export function OverviewTab({
       grid: { left: 48, right: 14, top: 34, bottom: 46 },
       xAxis: {
         type: 'category',
+        boundaryGap: false,
         data: xDates,
         axisLine: { lineStyle: { color: pal.axisLine } },
         axisTick: { show: false },
-        axisLabel: { color: pal.muted, fontSize: 10, fontFamily: 'IBM Plex Mono, monospace' },
+        axisLabel: {
+          color: pal.muted,
+          fontSize: 10,
+          fontFamily: 'IBM Plex Mono, monospace',
+          showMinLabel: true,
+          showMaxLabel: true,
+          hideOverlap: true,
+        },
       },
       yAxis: {
         type: 'value',
@@ -212,10 +220,18 @@ export function OverviewTab({
       grid: { left: 46, right: 14, top: 34, bottom: 26 },
       xAxis: {
         type: 'category',
+        boundaryGap: false,
         data: primaryRatio.dates,
         axisLine: { lineStyle: { color: pal.axisLine } },
         axisTick: { show: false },
-        axisLabel: { color: pal.muted, fontSize: 10, fontFamily: 'IBM Plex Mono, monospace' },
+        axisLabel: {
+          color: pal.muted,
+          fontSize: 10,
+          fontFamily: 'IBM Plex Mono, monospace',
+          showMinLabel: true,
+          showMaxLabel: true,
+          hideOverlap: true,
+        },
       },
       yAxis: {
         type: 'value',

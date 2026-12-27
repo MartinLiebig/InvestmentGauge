@@ -132,10 +132,18 @@ export function RatiosTab({
       grid: { left: 50, right: 16, top: 34, bottom: 48 },
       xAxis: {
         type: 'category',
+        boundaryGap: false,
         data: analysis.dates,
         axisLine: { lineStyle: { color: pal.axisLine } },
         axisTick: { show: false },
-        axisLabel: { color: pal.muted, fontSize: 10, fontFamily: 'IBM Plex Mono, monospace' },
+        axisLabel: {
+          color: pal.muted,
+          fontSize: 10,
+          fontFamily: 'IBM Plex Mono, monospace',
+          showMinLabel: true,
+          showMaxLabel: true,
+          hideOverlap: true,
+        },
       },
       yAxis: {
         type: logScale ? 'log' : 'value',
@@ -187,10 +195,18 @@ export function RatiosTab({
       grid: { left: 50, right: 16, top: 12, bottom: 24 },
       xAxis: {
         type: 'category',
+        boundaryGap: false,
         data: analysis.dates,
         axisLine: { lineStyle: { color: pal.axisLine } },
         axisTick: { show: false },
-        axisLabel: { color: pal.muted, fontSize: 10, fontFamily: 'IBM Plex Mono, monospace' },
+        axisLabel: {
+          color: pal.muted,
+          fontSize: 10,
+          fontFamily: 'IBM Plex Mono, monospace',
+          showMinLabel: true,
+          showMaxLabel: true,
+          hideOverlap: true,
+        },
       },
       yAxis: {
         type: 'value',

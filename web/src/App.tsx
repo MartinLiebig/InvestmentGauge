@@ -40,7 +40,8 @@ export function App() {
   }, [isDark]);
 
   useEffect(() => {
-    fetch('./data/dashboard.json')
+    const url = `./data/dashboard.json?v=${encodeURIComponent(__BUILD_ID__)}`;
+    fetch(url, { cache: 'no-store' })
       .then((r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json();

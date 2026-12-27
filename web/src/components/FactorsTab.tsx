@@ -143,10 +143,18 @@ export function FactorsTab({
       grid: { left: 48, right: 16, top: 44, bottom: 28 },
       xAxis: {
         type: 'category',
+        boundaryGap: false,
         data: pfRatio.dates,
         axisLine: { lineStyle: { color: pal.axisLine } },
         axisTick: { show: false },
-        axisLabel: { color: pal.muted, fontSize: 10, fontFamily: 'IBM Plex Mono, monospace' },
+        axisLabel: {
+          color: pal.muted,
+          fontSize: 10,
+          fontFamily: 'IBM Plex Mono, monospace',
+          showMinLabel: true,
+          showMaxLabel: true,
+          hideOverlap: true,
+        },
       },
       yAxis: {
         type: 'value',
