@@ -1049,3 +1049,148 @@ export function simulatePortfolioSparplan(
   };
 }
 
+export interface SparplanRatioAnalysis {
+  dates: string[];
+  ratio: (number | null)[];
+  sma50: (number | null)[];
+  sma200: (number | null)[];
+  relativeDrawdown: (number | null)[];
+  effectiveStartDate: string | null;
+  effectiveEndDate: string | null;
+  contributions: number;
+  numEndValue: number;
+  denEndValue: number;
+  latestRatio: number | null;
+  totalRelativeReturn: number | null;
+  maxRelativeDrawdown: number | null;
+  currentRelativeDrawdown: number | null;
+  vsSma50: number | null;
+  vsSma200: number | null;
+  highRatio: number | null;
+  lowRatio: number | null;
+}
+
+/**
+ * Compute an apples-to-apples Sparplan wealth ratio (Num Sparplan Value ÷ Den Sparplan Value × 100)
+ * where BOTH instruments receive identical monthly deposits on identical dates starting from the
+ * later of startDate and both instruments' inception dates.
+ */
+export function computeSparplanRatioAnalysis(
+  data: DashboardData,
+  numId: string,
+  denId: string,
+  targetWeights: Record<string, number>,
+  monthlyAmount: number,
+  startDate: string,
+  endDate: string,
+  sparplanMode: SparplanRebalanceMode,
+  periodicRebalance: RebalanceMode
+): SparplanRatioAnalysis {
+  const getInception = (id: string): string => {
+    if (id === 'PORTFOLIO') {
+      const starts = data.config.holdings
+        .map((h) => data.inceptionDates[h.ticker])
+        .filter((d): d is string => Boolean(d))
+        .sort();
+      return starts[starts.length - 1] ?? startDate;
+    }
+    return data.inceptionDates[id] ?? startDate;
+  };
+
+  const numInc = getInception(numId);
+  const denInc = getInception(denId);
+  const commonStart = [startDate, numInc, denInc].sort()[2];
+
+  const runSide = (id: string): SparplanResult =>
+    id === 'PORTFOLIO'
+      ? simulatePortfolioSparplan(
+          data.dates,
+          data.prices,
+          targetWeights,
+          monthlyAmount,
+          commonStart,
+          endDate,
+          sparplanMode,
+          periodicRebalance
+        )
+      : simulateSingleSparplan(
+          data.dates,
+          data.prices[id] ?? [],
+          monthlyAmount,
+          commonStart,
+          endDate
+        );
+
+  const numRes = runSide(numId);
+  const denRes = runSide(denId);
+
+  const ratio: (number | null)[] = [];
+  for (let i = 0; i < numRes.dates.length; i++) {
+    const a = numRes.values[i];
+    const b = denRes.values[i];
+    if (a != null && b != null && a > 0 && b > 0) {
+      ratio.push(Number(((a / b) * 100).toFixed(3)));
+    } else {
+      ratio.push(null);
+    }
+  }
+
+  const sma50 = computeFullSMA(ratio, 50);
+  const sma200 = computeFullSMA(ratio, 200);
+
+  const relativeDrawdown: (number | null)[] = [];
+  let peak = -Infinity;
+  let maxRelDD = 0;
+  let curRelDD: number | null = null;
+  let highRatio = -Infinity;
+  let lowRatio = Infinity;
+  let lastValidIdx: number | null = null;
+
+  for (let i = 0; i < ratio.length; i++) {
+    const v = ratio[i];
+    if (v == null) {
+      relativeDrawdown.push(null);
+      continue;
+    }
+    lastValidIdx = i;
+    if (v > peak) peak = v;
+    if (v > highRatio) highRatio = v;
+    if (v < lowRatio) lowRatio = v;
+    const dd = (v / peak - 1) * 100;
+    if (dd < maxRelDD) maxRelDD = dd;
+    curRelDD = dd;
+    relativeDrawdown.push(Number(dd.toFixed(2)));
+  }
+
+  const latestRatio = lastValidIdx != null ? ratio[lastValidIdx] : null;
+  const latestSma50 = lastValidIdx != null ? sma50[lastValidIdx] : null;
+  const latestSma200 = lastValidIdx != null ? sma200[lastValidIdx] : null;
+
+  return {
+    dates: numRes.dates,
+    ratio,
+    sma50,
+    sma200,
+    relativeDrawdown,
+    effectiveStartDate: numRes.effectiveStartDate,
+    effectiveEndDate: numRes.effectiveEndDate,
+    contributions: Math.min(numRes.contributions, denRes.contributions),
+    numEndValue: numRes.endValue,
+    denEndValue: denRes.endValue,
+    latestRatio: latestRatio != null ? Number(latestRatio.toFixed(2)) : null,
+    totalRelativeReturn: latestRatio != null ? latestRatio / 100 - 1 : null,
+    maxRelativeDrawdown: lastValidIdx != null ? maxRelDD / 100 : null,
+    currentRelativeDrawdown: curRelDD != null ? curRelDD / 100 : null,
+    vsSma50:
+      latestRatio != null && latestSma50 != null && latestSma50 > 0
+        ? latestRatio / latestSma50 - 1
+        : null,
+    vsSma200:
+      latestRatio != null && latestSma200 != null && latestSma200 > 0
+        ? latestRatio / latestSma200 - 1
+        : null,
+    highRatio: Number.isFinite(highRatio) ? Number(highRatio.toFixed(2)) : null,
+    lowRatio: Number.isFinite(lowRatio) ? Number(lowRatio.toFixed(2)) : null,
+  };
+}
+

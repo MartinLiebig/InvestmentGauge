@@ -54,6 +54,8 @@ export function OverviewTab({
   isDark,
 }: OverviewTabProps) {
   const [visibleBenchmarks, setVisibleBenchmarks] = useState<string[]>(DEFAULT_VISIBLE_BENCHMARKS);
+  const [growthLogScale, setGrowthLogScale] = useState<boolean>(false);
+  const [ratioLogScale, setRatioLogScale] = useState<boolean>(false);
   const pal = useMemo(() => getChartPalette(isDark), [isDark]);
 
   const mainBenchmarks = useMemo(
@@ -166,13 +168,13 @@ export function OverviewTab({
         },
       },
       yAxis: {
-        type: 'value',
+        type: growthLogScale ? 'log' : 'value',
         scale: true,
         axisLabel: {
           color: pal.muted,
           fontSize: 10,
           fontFamily: 'IBM Plex Mono, monospace',
-          formatter: '€{value}',
+          formatter: (val: number) => `€${Math.round(val)}`,
         },
         splitLine: { lineStyle: { color: pal.splitLine } },
       },
@@ -192,7 +194,7 @@ export function OverviewTab({
     };
 
     return { growthOption: option, lateStartNotes: lateNotes };
-  }, [data, portfolioSeries, startDate, endDate, visibleBenchmarks, primaryBenchmark, pal]);
+  }, [data, portfolioSeries, startDate, endDate, visibleBenchmarks, primaryBenchmark, growthLogScale, pal]);
 
   // Headline Ratio Chart Option
   const ratioOption = useMemo<echarts.EChartsCoreOption>(() => {
@@ -234,9 +236,14 @@ export function OverviewTab({
         },
       },
       yAxis: {
-        type: 'value',
+        type: ratioLogScale ? 'log' : 'value',
         scale: true,
-        axisLabel: { color: pal.muted, fontSize: 10, fontFamily: 'IBM Plex Mono, monospace' },
+        axisLabel: {
+          color: pal.muted,
+          fontSize: 10,
+          fontFamily: 'IBM Plex Mono, monospace',
+          formatter: (val: number) => val.toFixed(0),
+        },
         splitLine: { lineStyle: { color: pal.splitLine } },
       },
       series: [
@@ -273,7 +280,7 @@ export function OverviewTab({
         },
       ],
     };
-  }, [primaryRatio, refMeta.symbol, pal]);
+  }, [primaryRatio, refMeta.symbol, ratioLogScale, pal]);
 
   // Aligned Table 1: Portfolio Constituents
   const constituentRows = useMemo<AlignedTableRow[]>(() => {
@@ -420,7 +427,7 @@ export function OverviewTab({
                 Portfolio vs. core indices &amp; Vanguard LifeStrategy
               </p>
             </div>
-            <div className="flex flex-wrap gap-1">
+            <div className="flex flex-wrap items-center gap-1">
               {mainBenchmarks.map((b) => {
                 const on = visibleBenchmarks.includes(b.ticker);
                 return (
@@ -439,6 +446,15 @@ export function OverviewTab({
                   </button>
                 );
               })}
+              <span className="mx-0.5 h-3.5 w-px bg-[var(--border-main)]" />
+              <button
+                onClick={() => setGrowthLogScale((v) => !v)}
+                className={`px-1.5 py-0.5 font-mono text-[10px] uppercase ${
+                  growthLogScale ? 'btn-flat-active font-semibold' : 'btn-flat text-mut'
+                }`}
+              >
+                Log
+              </button>
             </div>
           </div>
 
@@ -463,12 +479,22 @@ export function OverviewTab({
                 Base 100 on <span className="font-mono">{primaryRatio.effectiveStartDate ?? '—'}</span>
               </p>
             </div>
-            <button
-              onClick={() => onOpenRatio('PORTFOLIO', primaryBenchmark)}
-              className="btn-flat px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider"
-            >
-              Explorer →
-            </button>
+            <div className="flex items-center gap-1">
+              <button
+                onClick={() => setRatioLogScale((v) => !v)}
+                className={`px-1.5 py-0.5 font-mono text-[10px] uppercase ${
+                  ratioLogScale ? 'btn-flat-active font-semibold' : 'btn-flat text-mut'
+                }`}
+              >
+                Log
+              </button>
+              <button
+                onClick={() => onOpenRatio('PORTFOLIO', primaryBenchmark)}
+                className="btn-flat px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider"
+              >
+                Explorer →
+              </button>
+            </div>
           </div>
 
           <EChartBox option={ratioOption} height={295} />

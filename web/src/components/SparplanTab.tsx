@@ -1,14 +1,14 @@
 import { useMemo, useState } from 'react';
+import { ArrowLeftRight } from 'lucide-react';
 import type * as echarts from 'echarts';
-import type { DashboardData, RebalanceMode } from '../types';
+import type { DashboardData, RatioPreset, RebalanceMode } from '../types';
 import {
-  computeRatioAnalysis,
+  buildInstrumentOptions,
+  computeSparplanRatioAnalysis,
   fmtEur,
   fmtPct,
   getChartPalette,
   getInstrumentMeta,
-  getSeriesById,
-  simulatePortfolio,
   simulatePortfolioSparplan,
   simulateSingleSparplan,
   type SparplanRebalanceMode,
@@ -29,6 +29,8 @@ interface SparplanTabProps {
 const AMOUNT_PRESETS = [1, 100, 500, 1000];
 const DEFAULT_VISIBLE = ['EUNL.DE', 'VWCE.DE', 'V80A.DE', 'V60A.DE'];
 
+type GridFilter = 'all' | 'portfolio' | 'lifestrategy' | 'sleeve' | 'ucits_factor';
+
 export function SparplanTab({
   data,
   startDate,
@@ -42,7 +44,19 @@ export function SparplanTab({
   const [sparplanMode, setSparplanMode] = useState<SparplanRebalanceMode>('cashflow');
   const [visibleBenchmarks, setVisibleBenchmarks] = useState<string[]>(DEFAULT_VISIBLE);
 
+  // Chart toggles
+  const [wealthLogScale, setWealthLogScale] = useState<boolean>(false);
+  const [ratioLogScale, setRatioLogScale] = useState<boolean>(false);
+  const [showSma50, setShowSma50] = useState<boolean>(true);
+  const [showSma200, setShowSma200] = useState<boolean>(true);
+
+  // Sparplan Ratio Explorer state
+  const [ratioNum, setRatioNum] = useState<string>('PORTFOLIO');
+  const [ratioDen, setRatioDen] = useState<string>(primaryBenchmark);
+  const [gridFilter, setGridFilter] = useState<GridFilter>('all');
+
   const pal = useMemo(() => getChartPalette(isDark), [isDark]);
+  const options = useMemo(() => buildInstrumentOptions(data), [data]);
 
   const targetWeights = useMemo(() => {
     const m: Record<string, number> = {};
@@ -64,8 +78,9 @@ export function SparplanTab({
     () => getInstrumentMeta(data, primaryBenchmark),
     [data, primaryBenchmark]
   );
+  const numMeta = useMemo(() => getInstrumentMeta(data, ratioNum), [data, ratioNum]);
+  const denMeta = useMemo(() => getInstrumentMeta(data, ratioDen), [data, ratioDen]);
 
-  // Determine aligned start date between Portfolio and Reference Benchmark (fair equal deposits!)
   const refInception = data.inceptionDates[primaryBenchmark] ?? startDate;
   const alignedRefStart = refInception > startDate ? refInception : startDate;
 
@@ -85,7 +100,7 @@ export function SparplanTab({
     [data.dates, data.prices, targetWeights, monthlyAmount, startDate, endDate, sparplanMode, rebalance]
   );
 
-  // Aligned Portfolio & Reference Benchmark Sparplans (guaranteed identical monthly buy dates)
+  // Aligned Portfolio & Reference Benchmark Sparplans (identical deposit schedule)
   const pfAligned = useMemo(
     () =>
       alignedRefStart === startDate
@@ -126,58 +141,25 @@ export function SparplanTab({
     [data.dates, data.prices, primaryBenchmark, monthlyAmount, alignedRefStart, endDate]
   );
 
-  // Lump-Sum ratio over the exact same aligned window for direct DCA vs Lump-Sum comparison
-  const lumpSumPortfolio = useMemo(
+  // Main Sparplan Ratio Explorer computation
+  const explorerRatio = useMemo(
     () =>
-      simulatePortfolio(
-        data.dates,
-        data.prices,
+      computeSparplanRatioAnalysis(
+        data,
+        ratioNum,
+        ratioDen,
         targetWeights,
-        sparplanMode === 'periodic' ? rebalance : 'none'
+        monthlyAmount,
+        startDate,
+        endDate,
+        sparplanMode,
+        rebalance
       ),
-    [data.dates, data.prices, targetWeights, sparplanMode, rebalance]
+    [data, ratioNum, ratioDen, targetWeights, monthlyAmount, startDate, endDate, sparplanMode, rebalance]
   );
-
-  const lumpSumRatio = useMemo(
-    () =>
-      computeRatioAnalysis(
-        data.dates,
-        lumpSumPortfolio,
-        getSeriesById(data, primaryBenchmark, lumpSumPortfolio),
-        alignedRefStart,
-        endDate
-      ),
-    [data, lumpSumPortfolio, primaryBenchmark, alignedRefStart, endDate]
-  );
-
-  // Sparplan Ratio series: (Portfolio Sparplan Value / Reference Benchmark Sparplan Value) * 100
-  const sparplanRatioSeries = useMemo(() => {
-    const out: (number | null)[] = [];
-    for (let i = 0; i < pfAligned.dates.length; i++) {
-      const a = pfAligned.values[i];
-      const b = refAligned.values[i];
-      if (a != null && b != null && b > 0) {
-        out.push(Number(((a / b) * 100).toFixed(3)));
-      } else {
-        out.push(null);
-      }
-    }
-    return out;
-  }, [pfAligned.dates, pfAligned.values, refAligned.values]);
-
-  const latestSparplanRatio = useMemo(() => {
-    for (let i = sparplanRatioSeries.length - 1; i >= 0; i--) {
-      if (sparplanRatioSeries[i] != null) return sparplanRatioSeries[i];
-    }
-    return null;
-  }, [sparplanRatioSeries]);
 
   const wealthDiff = pfAligned.endValue - refAligned.endValue;
   const wealthAdvPct = refAligned.endValue > 0 ? pfAligned.endValue / refAligned.endValue - 1 : null;
-  const dcaMinusLs =
-    pfAligned.xirr != null && pfAligned.twrrCagr != null
-      ? pfAligned.xirr - pfAligned.twrrCagr
-      : null;
   const xirrSpread =
     pfAligned.xirr != null && refAligned.xirr != null ? pfAligned.xirr - refAligned.xirr : null;
 
@@ -187,7 +169,7 @@ export function SparplanTab({
     );
   };
 
-  // Chart 1: Cumulative Sparplan Value vs Invested Capital
+  // Chart 1: Cumulative Sparplan Wealth vs Invested Capital (with Log option)
   const { wealthOption, lateBenchNotes } = useMemo(() => {
     const late: string[] = [];
     const series: echarts.SeriesOption[] = [
@@ -274,13 +256,14 @@ export function SparplanTab({
         },
       },
       yAxis: {
-        type: 'value',
-        scale: false,
+        type: wealthLogScale ? 'log' : 'value',
+        scale: wealthLogScale,
         axisLabel: {
           color: pal.muted,
           fontSize: 10,
           fontFamily: 'IBM Plex Mono, monospace',
-          formatter: (val: number) => `€${val}`,
+          formatter: (val: number) =>
+            `€${val >= 100 ? Math.round(val) : Number(val.toFixed(1))}`,
         },
         splitLine: { lineStyle: { color: pal.splitLine } },
       },
@@ -300,12 +283,61 @@ export function SparplanTab({
     };
 
     return { wealthOption: option, lateBenchNotes: late };
-  }, [data, pfSparplan, visibleBenchmarks, monthlyAmount, startDate, endDate, primaryBenchmark, pal]);
+  }, [
+    data,
+    pfSparplan,
+    visibleBenchmarks,
+    monthlyAmount,
+    startDate,
+    endDate,
+    primaryBenchmark,
+    wealthLogScale,
+    pal,
+  ]);
 
-  // Chart 2: Sparplan Ratio vs Lump-Sum Ratio Overlay
-  const ratioCompareOption = useMemo<echarts.EChartsCoreOption>(() => {
-    const isPos = (wealthAdvPct ?? 0) >= 0;
-    const spColor = isPos ? pal.pos : pal.neg;
+  // Chart 2: Sparplan Ratio Explorer (Num Sparplan ÷ Den Sparplan × 100, with SMA50/200 & Log)
+  const explorerRatioOption = useMemo<echarts.EChartsCoreOption>(() => {
+    const isPos = (explorerRatio.totalRelativeReturn ?? 0) >= 0;
+    const stroke = isPos ? pal.pos : pal.neg;
+
+    const series: echarts.SeriesOption[] = [
+      {
+        name: `${numMeta.shortLabel} ÷ ${denMeta.shortLabel} (€${monthlyAmount}/mo)`,
+        type: 'line',
+        data: explorerRatio.ratio,
+        showSymbol: false,
+        lineStyle: { width: 2.2, color: stroke },
+        itemStyle: { color: stroke },
+        markLine: {
+          silent: true,
+          symbol: 'none',
+          lineStyle: { color: pal.refLine, type: 'dashed', width: 1 },
+          label: { formatter: '100', color: pal.muted, fontSize: 10 },
+          data: [{ yAxis: 100 }],
+        },
+      },
+    ];
+
+    if (showSma50) {
+      series.push({
+        name: 'SMA 50',
+        type: 'line',
+        data: explorerRatio.sma50,
+        showSymbol: false,
+        lineStyle: { width: 1.3, color: pal.sma50 },
+        itemStyle: { color: pal.sma50 },
+      });
+    }
+    if (showSma200) {
+      series.push({
+        name: 'SMA 200',
+        type: 'line',
+        data: explorerRatio.sma200,
+        showSymbol: false,
+        lineStyle: { width: 1.4, color: pal.sma200, type: 'dashed' },
+        itemStyle: { color: pal.sma200 },
+      });
+    }
 
     return {
       backgroundColor: 'transparent',
@@ -325,11 +357,74 @@ export function SparplanTab({
         itemWidth: 12,
         itemHeight: 2,
       },
-      grid: { left: 48, right: 16, top: 36, bottom: 26 },
+      grid: { left: 48, right: 16, top: 34, bottom: 48 },
       xAxis: {
         type: 'category',
         boundaryGap: false,
-        data: pfAligned.dates,
+        data: explorerRatio.dates,
+        axisLine: { lineStyle: { color: pal.axisLine } },
+        axisTick: { show: false },
+        axisLabel: {
+          color: pal.muted,
+          fontSize: 10,
+          fontFamily: 'IBM Plex Mono, monospace',
+          showMinLabel: true,
+          showMaxLabel: true,
+          hideOverlap: true,
+        },
+      },
+      yAxis: {
+        type: ratioLogScale ? 'log' : 'value',
+        scale: true,
+        axisLabel: {
+          color: pal.muted,
+          fontSize: 10,
+          fontFamily: 'IBM Plex Mono, monospace',
+          formatter: (val: number) => val.toFixed(0),
+        },
+        splitLine: { lineStyle: { color: pal.splitLine } },
+      },
+      dataZoom: [
+        { type: 'inside', start: 0, end: 100 },
+        {
+          type: 'slider',
+          height: 16,
+          bottom: 6,
+          borderColor: pal.zoomBorder,
+          backgroundColor: pal.zoomBg,
+          fillerColor: pal.zoomFiller,
+          textStyle: { color: pal.muted, fontSize: 10 },
+        },
+      ],
+      series,
+    };
+  }, [
+    explorerRatio,
+    numMeta.shortLabel,
+    denMeta.shortLabel,
+    monthlyAmount,
+    showSma50,
+    showSma200,
+    ratioLogScale,
+    pal,
+  ]);
+
+  const relDrawdownOption = useMemo<echarts.EChartsCoreOption>(() => {
+    return {
+      backgroundColor: 'transparent',
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: pal.tooltipBg,
+        borderColor: pal.tooltipBorder,
+        borderWidth: 1,
+        textStyle: { color: pal.tooltipText, fontSize: 11, fontFamily: 'IBM Plex Mono, monospace' },
+        valueFormatter: (v: unknown) => (typeof v === 'number' ? `${v.toFixed(2)}%` : '—'),
+      },
+      grid: { left: 48, right: 16, top: 10, bottom: 24 },
+      xAxis: {
+        type: 'category',
+        boundaryGap: false,
+        data: explorerRatio.dates,
         axisLine: { lineStyle: { color: pal.axisLine } },
         axisTick: { show: false },
         axisLabel: {
@@ -343,49 +438,58 @@ export function SparplanTab({
       },
       yAxis: {
         type: 'value',
-        scale: true,
-        axisLabel: { color: pal.muted, fontSize: 10, fontFamily: 'IBM Plex Mono, monospace' },
+        max: 0,
+        axisLabel: {
+          color: pal.muted,
+          fontSize: 10,
+          fontFamily: 'IBM Plex Mono, monospace',
+          formatter: '{value}%',
+        },
         splitLine: { lineStyle: { color: pal.splitLine } },
       },
       series: [
         {
-          name: `Sparplan Ratio (€${monthlyAmount}/mo PF ÷ ${refMeta.symbol})`,
+          name: 'Sparplan Relative Drawdown',
           type: 'line',
-          data: sparplanRatioSeries,
+          data: explorerRatio.relativeDrawdown,
           showSymbol: false,
-          lineStyle: { width: 2.3, color: spColor },
-          itemStyle: { color: spColor },
-          markLine: {
-            silent: true,
-            symbol: 'none',
-            lineStyle: { color: pal.refLine, type: 'dashed', width: 1 },
-            label: { formatter: '100', color: pal.muted, fontSize: 10 },
-            data: [{ yAxis: 100 }],
-          },
-        },
-        {
-          name: `Lump-Sum Ratio (PF ÷ ${refMeta.symbol})`,
-          type: 'line',
-          data: lumpSumRatio.indexedRatio,
-          showSymbol: false,
-          lineStyle: { width: 1.5, color: pal.sma50, type: 'dashed' },
-          itemStyle: { color: pal.sma50 },
+          lineStyle: { width: 1.4, color: pal.neg },
+          itemStyle: { color: pal.neg },
+          areaStyle: { color: isDark ? 'rgba(224,82,82,0.14)' : 'rgba(185,28,28,0.10)' },
         },
       ],
     };
-  }, [
-    pfAligned.dates,
-    sparplanRatioSeries,
-    lumpSumRatio.indexedRatio,
-    monthlyAmount,
-    refMeta.symbol,
-    wealthAdvPct,
-    pal,
-  ]);
+  }, [explorerRatio.dates, explorerRatio.relativeDrawdown, pal, isDark]);
 
-  // Scorecard rows grouped cleanly
+  // Precompute all 19 Sparplan Ratio Matrix cards
+  const presetCards = useMemo(() => {
+    return data.config.ratioPresets.map((preset) => {
+      const res = computeSparplanRatioAnalysis(
+        data,
+        preset.numerator,
+        preset.denominator,
+        targetWeights,
+        monthlyAmount,
+        startDate,
+        endDate,
+        sparplanMode,
+        rebalance
+      );
+      return { preset, res };
+    });
+  }, [data, targetWeights, monthlyAmount, startDate, endDate, sparplanMode, rebalance]);
+
+  const filteredCards = useMemo(
+    () =>
+      gridFilter === 'all'
+        ? presetCards
+        : presetCards.filter((c) => c.preset.category === gridFilter),
+    [presetCards, gridFilter]
+  );
+
+  // Clean Sparplan Scorecard (NO Lump-Sum columns)
   const scorecardGroups = useMemo(() => {
-    const buildSingleRow = (
+    const buildRow = (
       id: string,
       symbol: string,
       name: string,
@@ -402,68 +506,44 @@ export function SparplanTab({
             endDate
           );
 
-      // Fair apples-to-apples PF ÷ Instrument ratio using aligned start date
       let pfVsInst: number | null = null;
       if (!isPortfolio) {
-        const instStart = data.inceptionDates[id] ?? startDate;
-        const commonStart = instStart > startDate ? instStart : startDate;
-        const pfSame =
-          commonStart === startDate
-            ? pfSparplan
-            : simulatePortfolioSparplan(
-                data.dates,
-                data.prices,
-                targetWeights,
-                monthlyAmount,
-                commonStart,
-                endDate,
-                sparplanMode,
-                rebalance
-              );
-        const instSame =
-          commonStart === startDate
-            ? res
-            : simulateSingleSparplan(
-                data.dates,
-                data.prices[id] ?? [],
-                monthlyAmount,
-                commonStart,
-                endDate
-              );
-        if (instSame.endValue > 0) {
-          pfVsInst = pfSame.endValue / instSame.endValue - 1;
-        }
+        const pair = computeSparplanRatioAnalysis(
+          data,
+          'PORTFOLIO',
+          id,
+          targetWeights,
+          monthlyAmount,
+          startDate,
+          endDate,
+          sparplanMode,
+          rebalance
+        );
+        pfVsInst = pair.totalRelativeReturn;
       }
 
-      const dcaDiff =
-        res.xirr != null && res.twrrCagr != null ? res.xirr - res.twrrCagr : null;
-
-      return { id, symbol, name, color, res, dcaDiff, pfVsInst, isPortfolio };
+      return { id, symbol, name, color, res, pfVsInst, isPortfolio };
     };
 
     return [
       {
         title: 'Portfolio',
         rows: [
-          buildSingleRow('PORTFOLIO', 'PORTFOLIO', 'My Multi-Factor Portfolio', pal.portfolio, true),
+          buildRow('PORTFOLIO', 'PORTFOLIO', 'My Multi-Factor Portfolio', pal.portfolio, true),
         ],
       },
       {
         title: 'Core & Vanguard LifeStrategy Benchmarks',
-        rows: mainBenchmarks.map((b) =>
-          buildSingleRow(b.ticker, b.symbol, b.shortName, b.color)
-        ),
+        rows: mainBenchmarks.map((b) => buildRow(b.ticker, b.symbol, b.shortName, b.color)),
       },
       {
         title: 'Portfolio Constituents (Single-ETF Sparplan)',
-        rows: data.config.holdings.map((h) =>
-          buildSingleRow(h.ticker, h.symbol, h.role, h.color)
-        ),
+        rows: data.config.holdings.map((h) => buildRow(h.ticker, h.symbol, h.role, h.color)),
       },
       {
         title: 'UCITS Single-Factor ETFs (MSCI World)',
         rows: ucitsFactors.map((b) =>
-          buildSingleRow(b.ticker, b.symbol, b.factorTag ?? b.shortName, b.color)
+          buildRow(b.ticker, b.symbol, b.factorTag ?? b.shortName, b.color)
         ),
       },
     ];
@@ -480,6 +560,15 @@ export function SparplanTab({
     ucitsFactors,
     pal.portfolio,
   ]);
+
+  const groupedOptions = useMemo(() => {
+    const groups: Record<string, typeof options> = {};
+    for (const o of options) {
+      if (!groups[o.group]) groups[o.group] = [];
+      groups[o.group].push(o);
+    }
+    return groups;
+  }, [options]);
 
   const tone = (v?: number | null) =>
     v == null ? 'text-mut' : v >= 0 ? 'text-pos' : 'text-neg';
@@ -517,7 +606,7 @@ export function SparplanTab({
                 if (Number.isFinite(v) && v > 0) setMonthlyAmount(v);
               }}
               className="input-flat w-20 px-1.5 py-0.5 font-mono text-[11px]"
-              title="Custom monthly savings plan contribution in EUR"
+              title="Monthly contribution in EUR"
             />
           </div>
 
@@ -549,11 +638,14 @@ export function SparplanTab({
 
         <div className="flex items-center gap-1.5">
           <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-mut">
-            Ref
+            Ref Bench
           </span>
           <select
             value={primaryBenchmark}
-            onChange={(e) => onPrimaryBenchmarkChange(e.target.value)}
+            onChange={(e) => {
+              onPrimaryBenchmarkChange(e.target.value);
+              if (ratioNum === 'PORTFOLIO') setRatioDen(e.target.value);
+            }}
             className="input-flat px-2 py-0.5 font-mono text-[11px]"
           >
             {mainBenchmarks.map((b) => (
@@ -565,7 +657,7 @@ export function SparplanTab({
         </div>
       </div>
 
-      {/* Sparplan KPI Ledger Strip */}
+      {/* Pure Sparplan KPI Ledger Strip */}
       <div className="panel grid grid-cols-2 divide-y divide-[var(--border-subtle)] sm:grid-cols-3 lg:grid-cols-6 lg:divide-x lg:divide-y-0">
         <div className="px-3.5 py-2.5">
           <div className="font-mono text-[10px] uppercase tracking-wider text-mut">
@@ -599,13 +691,25 @@ export function SparplanTab({
             {fmtEur(refAligned.endValue, eurDigits)}
           </div>
           <div className={`mt-0.5 font-mono text-[10px] tabular-nums ${tone(wealthDiff)}`}>
-            PF Δ: {fmtEur(wealthDiff, eurDigits, true)} ({fmtPct(wealthAdvPct, 2, true)})
+            PF Δ: {fmtEur(wealthDiff, eurDigits, true)}
           </div>
         </div>
 
         <div className="px-3.5 py-2.5">
           <div className="font-mono text-[10px] uppercase tracking-wider text-mut">
-            Sparplan XIRR
+            Wealth Ratio (÷ {refMeta.symbol})
+          </div>
+          <div className={`mt-1 font-mono text-[16px] font-semibold tabular-nums ${tone(wealthAdvPct)}`}>
+            {wealthAdvPct != null ? ((1 + wealthAdvPct) * 100).toFixed(2) : '—'}
+          </div>
+          <div className={`mt-0.5 font-mono text-[10px] tabular-nums ${tone(wealthAdvPct)}`}>
+            {fmtPct(wealthAdvPct, 2, true)} end wealth
+          </div>
+        </div>
+
+        <div className="px-3.5 py-2.5">
+          <div className="font-mono text-[10px] uppercase tracking-wider text-mut">
+            Portfolio XIRR
           </div>
           <div className={`mt-1 font-mono text-[16px] font-semibold tabular-nums ${tone(pfAligned.xirr)}`}>
             {fmtPct(pfAligned.xirr, 2, true)}
@@ -617,120 +721,324 @@ export function SparplanTab({
 
         <div className="px-3.5 py-2.5">
           <div className="font-mono text-[10px] uppercase tracking-wider text-mut">
-            Lump-Sum CAGR
+            Max Drawdown (Value)
           </div>
-          <div className="mt-1 font-mono text-[16px] font-semibold tabular-nums text-ink">
-            {fmtPct(pfAligned.twrrCagr, 2, true)}
-          </div>
-          <div className={`mt-0.5 font-mono text-[10px] tabular-nums ${tone(dcaMinusLs)}`}>
-            DCA − LS: {fmtPct(dcaMinusLs, 2, true)}/yr
-          </div>
-        </div>
-
-        <div className="px-3.5 py-2.5">
-          <div className="font-mono text-[10px] uppercase tracking-wider text-mut">
-            DCA vs. LS Ratio
-          </div>
-          <div className={`mt-1 font-mono text-[16px] font-semibold tabular-nums ${tone(wealthAdvPct)}`}>
-            {latestSparplanRatio != null ? latestSparplanRatio.toFixed(2) : '—'}
+          <div className="mt-1 font-mono text-[16px] font-semibold tabular-nums text-neg">
+            {fmtPct(pfAligned.maxDrawdownOnValue, 2)}
           </div>
           <div className="mt-0.5 font-mono text-[10px] tabular-nums text-mut">
-            Lump-Sum Idx:{' '}
-            {lumpSumRatio.latestIndexed != null ? lumpSumRatio.latestIndexed.toFixed(2) : '—'}
+            {refMeta.symbol}: {fmtPct(refAligned.maxDrawdownOnValue, 2)}
           </div>
         </div>
       </div>
 
-      {/* Main Charts: Cumulative Sparplan Wealth + DCA vs Lump-Sum Ratio */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <div className="panel p-4 lg:col-span-7">
-          <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
-            <div>
-              <h2 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-ink">
-                Monthly Savings Plan (€{monthlyAmount}/mo) — Cumulative Wealth
-              </h2>
-              <p className="text-[11px] text-mut">
-                Invested on the 1st trading day of each month · dotted line = cumulative cash paid in
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-1">
-              {mainBenchmarks.map((b) => {
-                const on = visibleBenchmarks.includes(b.ticker);
-                return (
-                  <button
-                    key={b.ticker}
-                    onClick={() => toggleBench(b.ticker)}
-                    className={`flex items-center gap-1.5 px-1.5 py-0.5 font-mono text-[10px] ${
-                      on ? 'btn-flat-active' : 'btn-flat border-transparent bg-transparent text-mut'
-                    }`}
-                  >
-                    <span
-                      className="h-2.5 w-[2px]"
-                      style={{ backgroundColor: on ? b.color : '#525252' }}
-                    />
-                    {b.symbol}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <EChartBox option={wealthOption} height={335} />
-
-          {lateBenchNotes.length > 0 && (
-            <p className="mt-2 border-t border-hairline-subtle pt-2 font-mono text-[10px] text-mut">
-              Note: Later-launched ETFs accumulate fewer monthly buys on this window ({lateBenchNotes.join(', ')}).
-              Ratio chart &amp; KPIs on the right align both series to identical deposit dates.
-            </p>
-          )}
-        </div>
-
-        <div className="panel p-4 lg:col-span-5">
-          <div className="mb-3">
+      {/* Chart 1: Cumulative Sparplan Wealth (with Log toggle) */}
+      <div className="panel p-4">
+        <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+          <div>
             <h2 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-ink">
-              Sparplan Ratio vs. Lump-Sum Ratio · PF ÷ {refMeta.symbol}
+              Monthly Savings Plan (€{monthlyAmount}/mo) — Cumulative Wealth
             </h2>
             <p className="text-[11px] text-mut">
-              Solid = €{monthlyAmount}/mo wealth ratio · Dashed = €100 lump-sum ratio · Aligned from{' '}
-              <span className="font-mono">{pfAligned.effectiveStartDate ?? '—'}</span>
+              €{monthlyAmount} invested on the 1st trading day of each month · dotted line = cumulative cash paid in
             </p>
           </div>
+          <div className="flex flex-wrap items-center gap-1">
+            {mainBenchmarks.map((b) => {
+              const on = visibleBenchmarks.includes(b.ticker);
+              return (
+                <button
+                  key={b.ticker}
+                  onClick={() => toggleBench(b.ticker)}
+                  className={`flex items-center gap-1.5 px-1.5 py-0.5 font-mono text-[10px] ${
+                    on ? 'btn-flat-active' : 'btn-flat border-transparent bg-transparent text-mut'
+                  }`}
+                >
+                  <span
+                    className="h-2.5 w-[2px]"
+                    style={{ backgroundColor: on ? b.color : '#525252' }}
+                  />
+                  {b.symbol}
+                </button>
+              );
+            })}
+            <span className="mx-0.5 h-3.5 w-px bg-[var(--border-main)]" />
+            <button
+              onClick={() => setWealthLogScale((v) => !v)}
+              className={`px-1.5 py-0.5 font-mono text-[10px] uppercase ${
+                wealthLogScale ? 'btn-flat-active font-semibold' : 'btn-flat text-mut'
+              }`}
+            >
+              Log
+            </button>
+          </div>
+        </div>
 
-          <EChartBox option={ratioCompareOption} height={335} />
+        <EChartBox option={wealthOption} height={330} />
 
-          <p className="mt-2 border-t border-hairline-subtle pt-2 text-[11px] text-mut">
-            When the solid line sits above the dashed line, regular monthly investing improved your
-            relative outcome vs. {refMeta.shortLabel} compared to a lump sum (buying factor/leverage
-            dips).
+        {lateBenchNotes.length > 0 && (
+          <p className="mt-2 border-t border-hairline-subtle pt-2 font-mono text-[10px] text-mut">
+            Note: Later-launched ETFs accumulate fewer monthly buys on this window ({lateBenchNotes.join(', ')}).
+            All Sparplan Ratio charts below automatically align both instruments to identical deposit dates.
           </p>
+        )}
+      </div>
+
+      {/* Sparplan Ratio Explorer (Main Feature!) */}
+      <div className="panel p-4">
+        <div className="flex flex-wrap items-end justify-between gap-3 border-b border-hairline pb-3.5">
+          <div className="flex flex-wrap items-end gap-2">
+            <div>
+              <label className="mb-1 block font-mono text-[10px] font-semibold uppercase tracking-wider text-mut">
+                Sparplan Numerator
+              </label>
+              <select
+                value={ratioNum}
+                onChange={(e) => setRatioNum(e.target.value)}
+                className="input-flat px-2.5 py-1 text-xs font-medium"
+              >
+                {Object.entries(groupedOptions).map(([grp, list]) => (
+                  <optgroup key={grp} label={grp}>
+                    {list.map((o) => (
+                      <option key={o.id} value={o.id}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            </div>
+
+            <button
+              title="Swap Numerator & Denominator"
+              onClick={() => {
+                setRatioNum(ratioDen);
+                setRatioDen(ratioNum);
+              }}
+              className="input-flat flex h-[28px] w-8 items-center justify-center text-sec hover:text-ink"
+            >
+              <ArrowLeftRight className="h-3.5 w-3.5" />
+            </button>
+
+            <div>
+              <label className="mb-1 block font-mono text-[10px] font-semibold uppercase tracking-wider text-mut">
+                Sparplan Denominator
+              </label>
+              <select
+                value={ratioDen}
+                onChange={(e) => setRatioDen(e.target.value)}
+                className="input-flat px-2.5 py-1 text-xs font-medium"
+              >
+                {Object.entries(groupedOptions).map(([grp, list]) => (
+                  <optgroup key={grp} label={grp}>
+                    {list.map((o) => (
+                      <option key={o.id} value={o.id}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1">
+            <button
+              onClick={() => setShowSma50((v) => !v)}
+              className={`flex items-center gap-1.5 px-2 py-1 font-mono text-[10px] uppercase ${
+                showSma50 ? 'btn-flat-active font-semibold' : 'btn-flat text-mut'
+              }`}
+            >
+              <span
+                className="h-2.5 w-[2px]"
+                style={{ backgroundColor: showSma50 ? pal.sma50 : '#525252' }}
+              />
+              SMA 50
+            </button>
+            <button
+              onClick={() => setShowSma200((v) => !v)}
+              className={`flex items-center gap-1.5 px-2 py-1 font-mono text-[10px] uppercase ${
+                showSma200 ? 'btn-flat-active font-semibold' : 'btn-flat text-mut'
+              }`}
+            >
+              <span
+                className="h-2.5 w-[2px]"
+                style={{ backgroundColor: showSma200 ? pal.sma200 : '#525252' }}
+              />
+              SMA 200
+            </button>
+            <button
+              onClick={() => setRatioLogScale((v) => !v)}
+              className={`px-2 py-1 font-mono text-[10px] uppercase ${
+                ratioLogScale ? 'btn-flat-active font-semibold' : 'btn-flat text-mut'
+              }`}
+            >
+              Log
+            </button>
+          </div>
+        </div>
+
+        {/* Sparplan Ratio Stats Strip */}
+        <div className="mb-3 grid grid-cols-2 divide-y divide-[var(--border-subtle)] border-b border-hairline sm:grid-cols-3 lg:grid-cols-6 lg:divide-x lg:divide-y-0">
+          <div className="px-3 py-2">
+            <div className="font-mono text-[10px] uppercase tracking-wider text-mut">
+              Sparplan Ratio
+            </div>
+            <div className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-ink">
+              {explorerRatio.latestRatio != null ? explorerRatio.latestRatio.toFixed(2) : '—'}
+            </div>
+            <div className="font-mono text-[10px] text-mut">
+              {explorerRatio.contributions} equal buys · {explorerRatio.effectiveStartDate ?? '—'}
+            </div>
+          </div>
+          <div className="px-3 py-2">
+            <div className="font-mono text-[10px] uppercase tracking-wider text-mut">
+              Ending Wealth Δ
+            </div>
+            <div
+              className={`mt-0.5 font-mono text-sm font-semibold tabular-nums ${tone(explorerRatio.totalRelativeReturn)}`}
+            >
+              {fmtPct(explorerRatio.totalRelativeReturn, 2, true)}
+            </div>
+            <div className="font-mono text-[10px] text-mut">
+              {fmtEur(explorerRatio.numEndValue, eurDigits)} vs{' '}
+              {fmtEur(explorerRatio.denEndValue, eurDigits)}
+            </div>
+          </div>
+          <div className="px-3 py-2">
+            <div className="font-mono text-[10px] uppercase tracking-wider text-mut">vs 50D SMA</div>
+            <div
+              className={`mt-0.5 font-mono text-sm font-semibold tabular-nums ${tone(explorerRatio.vsSma50)}`}
+            >
+              {fmtPct(explorerRatio.vsSma50, 2, true)}
+            </div>
+            <div className="font-mono text-[10px] text-mut">Short-term trend</div>
+          </div>
+          <div className="px-3 py-2">
+            <div className="font-mono text-[10px] uppercase tracking-wider text-mut">vs 200D SMA</div>
+            <div
+              className={`mt-0.5 font-mono text-sm font-semibold tabular-nums ${tone(explorerRatio.vsSma200)}`}
+            >
+              {fmtPct(explorerRatio.vsSma200, 2, true)}
+            </div>
+            <div className="font-mono text-[10px] text-mut">Long-term trend</div>
+          </div>
+          <div className="px-3 py-2">
+            <div className="font-mono text-[10px] uppercase tracking-wider text-mut">
+              Max Relative DD
+            </div>
+            <div className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-neg">
+              {fmtPct(explorerRatio.maxRelativeDrawdown, 2)}
+            </div>
+            <div className="font-mono text-[10px] text-mut">
+              Current: {fmtPct(explorerRatio.currentRelativeDrawdown, 2)}
+            </div>
+          </div>
+          <div className="px-3 py-2">
+            <div className="font-mono text-[10px] uppercase tracking-wider text-mut">Range</div>
+            <div className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-ink">
+              {explorerRatio.lowRatio != null && explorerRatio.highRatio != null
+                ? `${explorerRatio.lowRatio.toFixed(1)} – ${explorerRatio.highRatio.toFixed(1)}`
+                : '—'}
+            </div>
+            <div className="font-mono text-[10px] text-mut">Min / Max (Base 100)</div>
+          </div>
+        </div>
+
+        <EChartBox option={explorerRatioOption} height={330} />
+
+        <div className="mt-3 border-t border-hairline-subtle pt-2.5">
+          <div className="mb-1 flex items-center justify-between">
+            <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-mut">
+              Sparplan Relative Drawdown ({numMeta.shortLabel} ÷ {denMeta.shortLabel} from peak)
+            </span>
+          </div>
+          <EChartBox option={relDrawdownOption} height={130} />
         </div>
       </div>
 
-      {/* Sparplan Scorecard Table */}
+      {/* Sparplan Ratio Matrix (Small Multiples Grid!) */}
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-ink">
+              Sparplan Ratio Matrix (€{monthlyAmount}/mo Wealth Ratios)
+            </h2>
+            <p className="text-[11px] text-mut">
+              Equal monthly deposit ratios (100 baseline + 200D SMA). Click any panel to load into
+              the Sparplan Ratio Explorer above.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-1">
+            {(
+              [
+                ['all', `All (${presetCards.length})`],
+                ['portfolio', 'Core'],
+                ['lifestrategy', 'LifeStrategy'],
+                ['sleeve', 'Sleeves'],
+                ['ucits_factor', 'UCITS Factors'],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                onClick={() => setGridFilter(key)}
+                className={`px-2 py-0.5 font-mono text-[10px] uppercase tracking-wide ${
+                  gridFilter === key ? 'btn-flat-active font-semibold' : 'btn-flat'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3">
+          {filteredCards.map(({ preset, res }) => (
+            <SparplanRatioMiniCard
+              key={preset.id}
+              preset={preset}
+              dates={res.dates}
+              ratio={res.ratio}
+              sma200={res.sma200}
+              totalRel={res.totalRelativeReturn}
+              vsSma200={res.vsSma200}
+              effectiveStart={res.effectiveStartDate}
+              contributions={res.contributions}
+              isSelected={preset.numerator === ratioNum && preset.denominator === ratioDen}
+              isDark={isDark}
+              onClick={() => {
+                setRatioNum(preset.numerator);
+                setRatioDen(preset.denominator);
+              }}
+            />
+          ))}
+        </div>
+      </div>
+
+      {/* Pure Sparplan Scorecard Table */}
       <div className="panel overflow-hidden">
         <div className="border-b border-hairline px-4 py-2.5">
           <h2 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-ink">
-            Savings Plan Scorecard (€{monthlyAmount}/month) — XIRR vs. Lump-Sum CAGR
+            Savings Plan Scorecard (€{monthlyAmount}/month)
           </h2>
           <p className="mt-0.5 text-[11px] text-mut">
-            XIRR is the money-weighted annualized return of monthly deposits. DCA − LS isolates the
-            savings-plan timing effect. PF ÷ Bench compares equal deposit schedules.
+            XIRR = money-weighted annualized return. Click any row to load Portfolio ÷ Instrument in
+            the Sparplan Ratio Explorer.
           </p>
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[940px] table-fixed border-collapse text-left text-xs">
+          <table className="w-full min-w-[900px] table-fixed border-collapse text-left text-xs">
             <colgroup>
-              <col style={{ width: '25%' }} />
+              <col style={{ width: '27%' }} />
               <col style={{ width: '6%' }} />
-              <col style={{ width: '9%' }} />
-              <col style={{ width: '9%' }} />
-              <col style={{ width: '9%' }} />
-              <col style={{ width: '8%' }} />
+              <col style={{ width: '9.5%' }} />
+              <col style={{ width: '9.5%' }} />
+              <col style={{ width: '9.5%' }} />
               <col style={{ width: '8.5%' }} />
-              <col style={{ width: '8.5%' }} />
-              <col style={{ width: '8%' }} />
-              <col style={{ width: '9%' }} />
+              <col style={{ width: '10%' }} />
+              <col style={{ width: '9.5%' }} />
+              <col style={{ width: '10.5%' }} />
             </colgroup>
             <thead>
               <tr className="border-b border-hairline bg-[var(--bg-subtle)] font-mono text-[10px] font-semibold uppercase tracking-wider text-mut">
@@ -740,9 +1048,8 @@ export function SparplanTab({
                 <th className="px-2 py-2 text-right">End Value</th>
                 <th className="px-2 py-2 text-right">Gain (€)</th>
                 <th className="px-2 py-2 text-right">Gain (%)</th>
-                <th className="px-2 py-2 text-right">XIRR (DCA)</th>
-                <th className="px-2 py-2 text-right">CAGR (LS)</th>
-                <th className="px-2 py-2 text-right">DCA − LS</th>
+                <th className="px-2 py-2 text-right">XIRR (Ann.)</th>
+                <th className="px-2 py-2 text-right">Max DD</th>
                 <th className="py-2 pl-2 pr-4 text-right">PF ÷ Inst</th>
               </tr>
             </thead>
@@ -754,6 +1061,12 @@ export function SparplanTab({
                   rows={grp.rows}
                   eurDigits={eurDigits}
                   tone={tone}
+                  onSelect={(id) => {
+                    if (id !== 'PORTFOLIO') {
+                      setRatioNum('PORTFOLIO');
+                      setRatioDen(id);
+                    }
+                  }}
                 />
               ))}
             </tbody>
@@ -764,11 +1077,144 @@ export function SparplanTab({
   );
 }
 
+function SparplanRatioMiniCard({
+  preset,
+  dates,
+  ratio,
+  sma200,
+  totalRel,
+  vsSma200,
+  effectiveStart,
+  contributions,
+  isSelected,
+  isDark,
+  onClick,
+}: {
+  preset: RatioPreset;
+  dates: string[];
+  ratio: (number | null)[];
+  sma200: (number | null)[];
+  totalRel: number | null;
+  vsSma200: number | null;
+  effectiveStart: string | null;
+  contributions: number;
+  isSelected: boolean;
+  isDark: boolean;
+  onClick: () => void;
+}) {
+  const pal = useMemo(() => getChartPalette(isDark), [isDark]);
+  const isPos = (totalRel ?? 0) >= 0;
+  const stroke = isPos ? pal.pos : pal.neg;
+
+  const option = useMemo<echarts.EChartsCoreOption>(
+    () => ({
+      backgroundColor: 'transparent',
+      animation: false,
+      grid: { left: 34, right: 6, top: 8, bottom: 18 },
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: pal.tooltipBg,
+        borderColor: pal.tooltipBorder,
+        borderWidth: 1,
+        textStyle: { color: pal.tooltipText, fontSize: 10, fontFamily: 'IBM Plex Mono, monospace' },
+        valueFormatter: (v: unknown) => (typeof v === 'number' ? v.toFixed(2) : '—'),
+      },
+      xAxis: {
+        type: 'category',
+        boundaryGap: false,
+        data: dates,
+        axisLine: { show: false },
+        axisTick: { show: false },
+        axisLabel: {
+          color: pal.muted,
+          fontSize: 9,
+          fontFamily: 'IBM Plex Mono, monospace',
+          showMinLabel: true,
+          showMaxLabel: true,
+          hideOverlap: true,
+        },
+      },
+      yAxis: {
+        type: 'value',
+        scale: true,
+        axisLabel: { color: pal.muted, fontSize: 9, fontFamily: 'IBM Plex Mono, monospace' },
+        splitLine: { lineStyle: { color: pal.splitLine } },
+      },
+      series: [
+        {
+          name: 'Sparplan Ratio',
+          type: 'line',
+          data: ratio,
+          showSymbol: false,
+          lineStyle: { width: 1.7, color: stroke },
+          markLine: {
+            silent: true,
+            symbol: 'none',
+            label: { show: false },
+            lineStyle: { color: pal.refLine, type: 'dashed', width: 1 },
+            data: [{ yAxis: 100 }],
+          },
+        },
+        {
+          name: 'SMA 200',
+          type: 'line',
+          data: sma200,
+          showSymbol: false,
+          lineStyle: { width: 1.1, color: pal.sma200, type: 'dashed' },
+        },
+      ],
+    }),
+    [dates, ratio, sma200, stroke, pal]
+  );
+
+  return (
+    <div
+      onClick={onClick}
+      className={`panel cursor-pointer p-3 transition-colors ${
+        isSelected
+          ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+          : 'hover:border-[var(--border-strong)]'
+      }`}
+    >
+      <div className="mb-1 flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="truncate text-xs font-semibold text-ink">{preset.label}</div>
+          <div className="truncate text-[10px] text-mut">{preset.subtitle}</div>
+        </div>
+        <span
+          className={`shrink-0 font-mono text-xs font-semibold tabular-nums ${
+            isPos ? 'text-pos' : 'text-neg'
+          }`}
+        >
+          {fmtPct(totalRel, 1, true)}
+        </span>
+      </div>
+
+      <EChartBox option={option} height={135} />
+
+      <div className="mt-1 flex items-center justify-between border-t border-hairline-subtle pt-1 font-mono text-[10px] text-mut">
+        <span>
+          {contributions} buys · {effectiveStart ?? '—'}
+        </span>
+        <span>
+          vs 200D:{' '}
+          <span
+            className={vsSma200 == null ? 'text-mut' : vsSma200 >= 0 ? 'text-pos' : 'text-neg'}
+          >
+            {fmtPct(vsSma200, 1, true)}
+          </span>
+        </span>
+      </div>
+    </div>
+  );
+}
+
 function ScorecardSection({
   title,
   rows,
   eurDigits,
   tone,
+  onSelect,
 }: {
   title: string;
   rows: {
@@ -777,18 +1223,18 @@ function ScorecardSection({
     name: string;
     color: string;
     res: SparplanResult;
-    dcaDiff: number | null;
     pfVsInst: number | null;
     isPortfolio: boolean;
   }[];
   eurDigits: number;
   tone: (v?: number | null) => string;
+  onSelect: (id: string) => void;
 }) {
   return (
     <>
       <tr className="border-y border-hairline bg-[var(--bg-subtle)]/70">
         <td
-          colSpan={10}
+          colSpan={9}
           className="px-4 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-mut"
         >
           {title}
@@ -797,8 +1243,11 @@ function ScorecardSection({
       {rows.map((r) => (
         <tr
           key={r.id}
+          onClick={() => onSelect(r.id)}
           className={`border-b border-hairline-subtle ${
-            r.isPortfolio ? 'bg-[var(--accent-soft)] font-medium' : 'hover:bg-[var(--bg-hover)]'
+            r.isPortfolio
+              ? 'bg-[var(--accent-soft)] font-medium'
+              : 'cursor-pointer hover:bg-[var(--bg-hover)]'
           }`}
         >
           <td className="py-2 pl-4 pr-2">
@@ -828,11 +1277,8 @@ function ScorecardSection({
           <td className={`px-2 py-2 text-right font-mono text-[11px] font-semibold ${tone(r.res.xirr)}`}>
             {fmtPct(r.res.xirr, 2, true)}
           </td>
-          <td className="px-2 py-2 text-right font-mono text-[11px] text-sec">
-            {fmtPct(r.res.twrrCagr, 2, true)}
-          </td>
-          <td className={`px-2 py-2 text-right font-mono text-[11px] ${tone(r.dcaDiff)}`}>
-            {fmtPct(r.dcaDiff, 2, true)}
+          <td className="px-2 py-2 text-right font-mono text-[11px] text-neg">
+            {fmtPct(r.res.maxDrawdownOnValue, 2)}
           </td>
           <td className="py-2 pl-2 pr-4 text-right font-mono text-[11px]">
             {r.isPortfolio ? (
