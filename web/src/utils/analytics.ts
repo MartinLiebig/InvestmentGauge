@@ -1,8 +1,10 @@
 import type {
   DashboardData,
+  FactorLoading,
   InstrumentOption,
   PerformanceMetrics,
   RebalanceMode,
+  RegressionResult,
 } from '../types';
 
 export interface ChartPalette {
@@ -1191,6 +1193,212 @@ export function computeSparplanRatioAnalysis(
         : null,
     highRatio: Number.isFinite(highRatio) ? Number(highRatio.toFixed(2)) : null,
     lowRatio: Number.isFinite(lowRatio) ? Number(lowRatio.toFixed(2)) : null,
+  };
+}
+
+// ============================================================================
+// Exact Client-Side Fama-French OLS Calculator (matches Python pipeline math)
+// ============================================================================
+
+function invertSmallMatrix(mat: number[][]): number[][] | null {
+  const n = mat.length;
+  const aug = mat.map((row, i) => [
+    ...row,
+    ...Array.from({ length: n }, (_, j) => (i === j ? 1 : 0)),
+  ]);
+
+  for (let col = 0; col < n; col++) {
+    let pivotRow = col;
+    let maxAbs = Math.abs(aug[col][col]);
+    for (let r = col + 1; r < n; r++) {
+      const a = Math.abs(aug[r][col]);
+      if (a > maxAbs) {
+        maxAbs = a;
+        pivotRow = r;
+      }
+    }
+    if (maxAbs < 1e-14) return null;
+    if (pivotRow !== col) {
+      const tmp = aug[col];
+      aug[col] = aug[pivotRow];
+      aug[pivotRow] = tmp;
+    }
+
+    const invP = 1 / aug[col][col];
+    for (let c = 0; c < 2 * n; c++) aug[col][c] *= invP;
+
+    for (let r = 0; r < n; r++) {
+      if (r !== col) {
+        const factor = aug[r][col];
+        if (factor !== 0) {
+          for (let c = 0; c < 2 * n; c++) aug[r][c] -= factor * aug[col][c];
+        }
+      }
+    }
+  }
+
+  return aug.map((row) => row.slice(n));
+}
+
+function logGamma(z: number): number {
+  // Lanczos approximation (accurate to ~1e-14)
+  const g = 7;
+  const p = [
+    0.99999999999980993, 676.5203681218851, -1259.1392167224028, 771.32342877765313,
+    -176.61502916214059, 12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6,
+    1.5056327351493116e-7,
+  ];
+  if (z < 0.5) {
+    return Math.log(Math.PI / Math.sin(Math.PI * z)) - logGamma(1 - z);
+  }
+  const zm = z - 1;
+  let x = p[0];
+  for (let i = 1; i < g + 2; i++) x += p[i] / (zm + i);
+  const t = zm + g + 0.5;
+  return 0.5 * Math.log(2 * Math.PI) + (zm + 0.5) * Math.log(t) - t + Math.log(x);
+}
+
+function studentTTwoTailedP(tStat: number, df: number): number {
+  if (df <= 0 || !Number.isFinite(tStat)) return 1;
+  const x = Math.abs(tStat);
+  if (x > 40) return 0;
+
+  const steps = 160;
+  const h = x / steps;
+  const norm = Math.exp(logGamma((df + 1) / 2) - logGamma(df / 2) - 0.5 * Math.log(df * Math.PI));
+  const pdf = (u: number) => norm * Math.pow(1 + (u * u) / df, -(df + 1) / 2);
+
+  let total = pdf(0) + pdf(x);
+  for (let k = 1; k < steps; k++) {
+    total += (k % 2 === 1 ? 4 : 2) * pdf(k * h);
+  }
+  const halfCdf = (h / 3) * total;
+  return Math.max(0, Math.min(1, 1 - 2 * halfCdf));
+}
+
+/**
+ * Run exact FX-aligned Fama-French OLS regression client-side on any daily EUR price series
+ * (e.g. a live simulated custom portfolio) over [minMonth, maxMonth].
+ */
+export function runClientFamaFrenchRegression(
+  dates: string[],
+  eurSeries: (number | null)[],
+  eurusd: (number | null)[] | undefined,
+  monthlyFactors: Record<string, Record<string, number>> | undefined,
+  factorNames: string[],
+  minMonth: string,
+  maxMonth?: string
+): RegressionResult | null {
+  if (!eurusd || !monthlyFactors) return null;
+
+  // Compute month-end USD prices matching pipeline/fetch_data.py
+  const monthLastUsd: Record<string, number> = {};
+  for (let i = 0; i < dates.length; i++) {
+    const p = eurSeries[i];
+    const fx = eurusd[i];
+    if (p == null || fx == null || p <= 0 || fx <= 0) continue;
+    monthLastUsd[dates[i].slice(0, 7)] = p * fx;
+  }
+
+  const months = Object.keys(monthLastUsd).sort();
+  const monthlyReturns: Record<string, number> = {};
+  for (let i = 1; i < months.length; i++) {
+    const prev = months[i - 1];
+    const cur = months[i];
+    const py = Number(prev.slice(0, 4));
+    const pm = Number(prev.slice(5, 7));
+    const cy = Number(cur.slice(0, 4));
+    const cm = Number(cur.slice(5, 7));
+    if (cy * 12 + cm - (py * 12 + pm) === 1) {
+      monthlyReturns[cur] = monthLastUsd[cur] / monthLastUsd[prev] - 1;
+    }
+  }
+
+  const commonMonths = Object.keys(monthlyReturns)
+    .filter((ym) => ym in monthlyFactors && ym >= minMonth && (!maxMonth || ym <= maxMonth))
+    .sort();
+
+  const n = commonMonths.length;
+  const k = factorNames.length;
+  if (n < k + 6) return null;
+
+  const p = k + 1;
+  const xRows: number[][] = [];
+  const yVec: number[] = [];
+  for (const ym of commonMonths) {
+    const f = monthlyFactors[ym];
+    xRows.push([1, ...factorNames.map((fn) => f[fn])]);
+    yVec.push(monthlyReturns[ym] - f.RF);
+  }
+
+  const xtx = Array.from({ length: p }, () => new Array(p).fill(0));
+  const xty = new Array(p).fill(0);
+  for (let r = 0; r < n; r++) {
+    const row = xRows[r];
+    const y = yVec[r];
+    for (let i = 0; i < p; i++) {
+      xty[i] += row[i] * y;
+      const ri = row[i];
+      for (let j = 0; j < p; j++) {
+        xtx[i][j] += ri * row[j];
+      }
+    }
+  }
+
+  const xtxInv = invertSmallMatrix(xtx);
+  if (!xtxInv) return null;
+
+  const beta = Array.from({ length: p }, (_, i) => {
+    let s = 0;
+    for (let j = 0; j < p; j++) s += xtxInv[i][j] * xty[j];
+    return s;
+  });
+
+  const yMean = yVec.reduce((a, b) => a + b, 0) / n;
+  let sse = 0;
+  let sst = 0;
+  for (let r = 0; r < n; r++) {
+    let pred = 0;
+    for (let j = 0; j < p; j++) pred += beta[j] * xRows[r][j];
+    const resid = yVec[r] - pred;
+    sse += resid * resid;
+    sst += (yVec[r] - yMean) ** 2;
+  }
+
+  const df = n - p;
+  const sigma2 = df > 0 ? sse / df : 0;
+  const r2 = sst > 0 ? 1 - sse / sst : 0;
+  const adjR2 = df > 0 ? 1 - ((1 - r2) * (n - 1)) / df : r2;
+
+  const se = Array.from({ length: p }, (_, i) => Math.sqrt(Math.max(0, sigma2 * xtxInv[i][i])));
+  const tStats = beta.map((b, i) => (se[i] > 0 ? b / se[i] : 0));
+  const pVals = tStats.map((t) => studentTTwoTailedP(t, df));
+
+  const alphaMonthly = beta[0];
+  const alphaAnnualized = alphaMonthly > -0.99 ? Math.pow(1 + alphaMonthly, 12) - 1 : -1;
+
+  const loadings: Record<string, FactorLoading> = {};
+  for (let i = 0; i < k; i++) {
+    loadings[factorNames[i]] = {
+      beta: Number(beta[i + 1].toFixed(4)),
+      se: Number(se[i + 1].toFixed(4)),
+      tStat: Number(tStats[i + 1].toFixed(2)),
+      pValue: Number(pVals[i + 1].toFixed(4)),
+    };
+  }
+
+  return {
+    months: n,
+    startMonth: commonMonths[0],
+    endMonth: commonMonths[n - 1],
+    alphaMonthly: Number(alphaMonthly.toFixed(6)),
+    alphaAnnualized: Number(alphaAnnualized.toFixed(4)),
+    alphaTStat: Number(tStats[0].toFixed(2)),
+    alphaPValue: Number(pVals[0].toFixed(4)),
+    r2: Number(r2.toFixed(4)),
+    adjR2: Number(adjR2.toFixed(4)),
+    residualVolAnnualized: Number((Math.sqrt(Math.max(0, sigma2)) * Math.sqrt(12)).toFixed(4)),
+    loadings,
   };
 }
 

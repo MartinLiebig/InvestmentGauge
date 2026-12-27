@@ -621,6 +621,7 @@ def main() -> None:
         ),
         "factorNames": ["Mkt-RF", "SMB", "HML", "RMW", "CMA", "WML"],
         "latestFactorMonth": None,
+        "monthlyFactors": {},
         "regressions6F": {},
         "regressions5F": {},
         "rollingPortfolio6F": [],
@@ -631,6 +632,11 @@ def main() -> None:
         factor_months = sorted(ff_factors.keys())
         fama_french_payload["available"] = True
         fama_french_payload["latestFactorMonth"] = factor_months[-1]
+        fama_french_payload["monthlyFactors"] = {
+            ym: {k: round(v, 6) for k, v in ff_factors[ym].items()}
+            for ym in factor_months
+            if ym >= fetch_start[:7]
+        }
 
         series_for_ff: dict[str, list[float | None]] = {"PORTFOLIO": pf_quarterly_full}
         for t in all_etf_tickers:
@@ -682,6 +688,7 @@ def main() -> None:
         "inceptionDates": inception_dates,
         "dates": dates,
         "prices": aligned,
+        "eurusd": eurusd_series,
         "famaFrench": fama_french_payload,
     }
 

@@ -65,6 +65,7 @@ export interface FamaFrenchData {
   methodology: string;
   factorNames: string[];
   latestFactorMonth: string | null;
+  monthlyFactors?: Record<string, Record<string, number>>;
   regressions6F: Record<string, RegressionResult>;
   regressions5F: Record<string, RegressionResult>;
   rollingPortfolio6F: RollingFactorPoint[];
@@ -92,6 +93,7 @@ export interface DashboardData {
   inceptionDates: Record<string, string | null>;
   dates: string[];
   prices: Record<string, (number | null)[]>;
+  eurusd?: (number | null)[];
   famaFrench: FamaFrenchData;
 }
 
