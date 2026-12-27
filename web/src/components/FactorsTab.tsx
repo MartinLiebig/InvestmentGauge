@@ -21,12 +21,12 @@ interface FactorsTabProps {
 }
 
 const FACTOR_META: Record<string, { label: string; desc: string; color: string }> = {
-  'Mkt-RF': { label: 'Market (Mkt-RF)', desc: 'Equity market risk premium', color: '#1e3a5f' },
-  SMB: { label: 'Size (SMB)', desc: 'Small Minus Big market cap', color: '#15803d' },
-  HML: { label: 'Value (HML)', desc: 'High Minus Low book-to-market', color: '#b45309' },
-  RMW: { label: 'Profitability (RMW)', desc: 'Robust Minus Weak operating profit', color: '#6d28d9' },
-  CMA: { label: 'Investment (CMA)', desc: 'Conservative Minus Aggressive capex', color: '#0f766e' },
-  WML: { label: 'Momentum (WML)', desc: 'Winners Minus Losers (12-2m)', color: '#b91c1c' },
+  'Mkt-RF': { label: 'Market (Mkt-RF)', desc: 'Equity market risk premium', color: '#d4d4d4' },
+  SMB: { label: 'Size (SMB)', desc: 'Small Minus Big market cap', color: '#3fb950' },
+  HML: { label: 'Value (HML)', desc: 'High Minus Low book-to-market', color: '#e5a00d' },
+  RMW: { label: 'Profitability (RMW)', desc: 'Robust Minus Weak operating profit', color: '#a78bfa' },
+  CMA: { label: 'Investment (CMA)', desc: 'Conservative Minus Aggressive capex', color: '#2dd4bf' },
+  WML: { label: 'Momentum (WML)', desc: 'Winners Minus Losers (12-2m)', color: '#e05252' },
 };
 
 export function FactorsTab({
@@ -176,7 +176,7 @@ export function FactorsTab({
       const l = activeReg.loadings[k];
       const sig = l && l.pValue < 0.05;
       const baseColor =
-        k === 'Mkt-RF' && isDark ? '#60a5fa' : (FACTOR_META[k]?.color ?? pal.portfolio);
+        k === 'Mkt-RF' ? (isDark ? '#e5e5e5' : '#121212') : (FACTOR_META[k]?.color ?? pal.portfolio);
       return {
         value: l?.beta ?? 0,
         itemStyle: {
@@ -292,7 +292,7 @@ export function FactorsTab({
         splitLine: { lineStyle: { color: pal.splitLine } },
       },
       series: fNames.map((fn) => {
-        const col = fn === 'Mkt-RF' && isDark ? '#60a5fa' : FACTOR_META[fn].color;
+        const col = fn === 'Mkt-RF' ? (isDark ? '#e5e5e5' : '#121212') : FACTOR_META[fn].color;
         return {
           name: fn,
           type: 'line',
@@ -319,12 +319,11 @@ export function FactorsTab({
       <div className="panel p-4">
         <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
           <div>
-            <h2 className="text-[13px] font-semibold text-ink">
-              Investable UCITS Factor Premia vs. MSCI World (EUNL)
+            <h2 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-ink">
+              UCITS Factor Premia vs. MSCI World (EUNL)
             </h2>
             <p className="text-[11px] text-mut">
-              Indexed ratios (100 baseline) of standard iShares Edge MSCI World factor ETFs (Value,
-              Size, Small Cap, Quality, Momentum, Min Vol) alongside your Portfolio
+              Indexed ratios (100 baseline) — Value, Size, Small Cap, Quality, Momentum, Min Vol &amp; Portfolio
             </p>
           </div>
           <span className="font-mono text-[11px] text-mut">
@@ -344,9 +343,9 @@ export function FactorsTab({
               title={`Open ${b.symbol} ÷ EUNL in Ratio Explorer`}
             >
               <div className="flex items-center justify-between">
-                <span className="flex items-center gap-1.5 text-[11px] font-semibold text-ink">
+                <span className="flex items-center gap-2 font-mono text-[11px] font-semibold text-ink">
                   <span
-                    className="h-2 w-2 rounded-full"
+                    className="h-3 w-[2px]"
                     style={{ backgroundColor: b.color }}
                   />
                   {b.symbol}
@@ -369,44 +368,38 @@ export function FactorsTab({
       </div>
 
       {/* Regression Controls */}
-      <div className="panel flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
+      <div className="panel flex flex-wrap items-center justify-between gap-3 px-4 py-2">
         <div>
-          <span className="text-[13px] font-semibold text-ink">
-            Fama-French Academic Factor Regressions
+          <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-ink">
+            Fama-French Regressions
           </span>
-          <span className="ml-2 font-mono text-[11px] text-mut">
-            Ken French Developed Factors · Latest month {ff.latestFactorMonth ?? '—'}
+          <span className="ml-2 font-mono text-[10px] text-mut">
+            Ken French Developed · Latest {ff.latestFactorMonth ?? '—'}
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex overflow-hidden rounded-[2px] border border-hairline">
-            <button
-              onClick={() => setModelMode('6F')}
-              className={`px-2.5 py-1 text-[11px] font-medium ${
-                modelMode === '6F'
-                  ? 'bg-[var(--accent)] text-white'
-                  : 'bg-[var(--bg-panel)] text-sec hover:text-ink'
-              }`}
-            >
-              6-Factor (FF5 + Mom)
-            </button>
-            <button
-              onClick={() => setModelMode('5F')}
-              className={`border-l border-hairline px-2.5 py-1 text-[11px] font-medium ${
-                modelMode === '5F'
-                  ? 'bg-[var(--accent)] text-white'
-                  : 'bg-[var(--bg-panel)] text-sec hover:text-ink'
-              }`}
-            >
-              5-Factor (FF5)
-            </button>
-          </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            onClick={() => setModelMode('6F')}
+            className={`px-2 py-0.5 font-mono text-[10px] uppercase tracking-wide ${
+              modelMode === '6F' ? 'btn-flat-active font-semibold' : 'btn-flat'
+            }`}
+          >
+            6F (FF5 + Mom)
+          </button>
+          <button
+            onClick={() => setModelMode('5F')}
+            className={`px-2 py-0.5 font-mono text-[10px] uppercase tracking-wide ${
+              modelMode === '5F' ? 'btn-flat-active font-semibold' : 'btn-flat'
+            }`}
+          >
+            5F (FF5)
+          </button>
 
           <select
             value={selectedId}
             onChange={(e) => setSelectedId(e.target.value)}
-            className="input-flat px-2.5 py-1 text-xs font-medium"
+            className="input-flat px-2 py-0.5 font-mono text-[11px]"
           >
             {allSelectableIds.map((id) => {
               const m = getInstrumentMeta(data, id);
@@ -586,9 +579,9 @@ function FragmentGroup({
             }`}
           >
             <td className="py-2 pl-4 pr-2">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2.5">
                 <span
-                  className="h-2 w-2 shrink-0 rounded-full"
+                  className="h-3 w-[2px] shrink-0"
                   style={{ backgroundColor: meta.color }}
                 />
                 <span className="font-mono text-xs font-semibold text-ink">{meta.symbol}</span>
@@ -637,7 +630,7 @@ function heatStyle(factor: string, beta: number, sig: boolean): string {
     return sig ? 'font-semibold text-ink' : 'text-mut';
   }
   if (!sig) return 'text-mut';
-  if (beta >= 0.12) return 'font-semibold bg-[var(--pos-bg)] text-pos';
-  if (beta <= -0.12) return 'font-semibold bg-[var(--neg-bg)] text-neg';
+  if (beta >= 0.12) return 'font-semibold text-pos';
+  if (beta <= -0.12) return 'font-semibold text-neg';
   return 'text-ink';
 }

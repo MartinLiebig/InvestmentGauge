@@ -169,7 +169,7 @@ export function RiskLabTab({
         showSymbol: false,
         lineStyle: { width: 2.2, color: pal.portfolio },
         itemStyle: { color: pal.portfolio },
-        areaStyle: { color: isDark ? 'rgba(96,165,250,0.12)' : 'rgba(30,58,95,0.08)' },
+        areaStyle: { color: isDark ? 'rgba(240,240,240,0.06)' : 'rgba(18,18,18,0.06)' },
       },
       ...compareIds.map((id) => {
         const m = getInstrumentMeta(data, id);
@@ -350,8 +350,8 @@ export function RiskLabTab({
         show: false,
         inRange: {
           color: isDark
-            ? ['#1b1e23', '#233245', '#1d4ed8', '#15803d']
-            : ['#f4f4f1', '#dbe4ee', '#93b4d7', '#1e3a5f'],
+            ? ['#141414', '#242424', '#404040', '#73591f']
+            : ['#f4f4f1', '#e0dfd9', '#b8b6ac', '#78623a'],
         },
       },
       series: [
@@ -400,29 +400,29 @@ export function RiskLabTab({
       <div className="panel p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3">
           <div>
-            <h2 className="text-[13px] font-semibold text-ink">
+            <h2 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-ink">
               Portfolio Weight Simulator
             </h2>
             <p className="text-[11px] text-mut">
-              Adjust holding weights live to compare against target allocation and {refMeta.shortLabel}
+              Live simulation vs. target allocation &amp; {refMeta.shortLabel}
             </p>
           </div>
           <div className="flex flex-wrap gap-1">
             <button
               onClick={() => applyPreset('target')}
-              className="rounded-[2px] border border-hairline bg-[var(--bg-panel)] px-2 py-0.5 text-[11px] font-medium text-sec hover:text-ink"
+              className="btn-flat px-2 py-0.5 font-mono text-[10px] uppercase tracking-wide"
             >
-              Reset Target
+              Reset
             </button>
             <button
               onClick={() => applyPreset('noLev')}
-              className="rounded-[2px] border border-hairline bg-[var(--bg-panel)] px-2 py-0.5 text-[11px] font-medium text-sec hover:text-ink"
+              className="btn-flat px-2 py-0.5 font-mono text-[10px] uppercase tracking-wide"
             >
-              0% Leverage (No 18MF)
+              0% 18MF
             </button>
             <button
               onClick={() => applyPreset('equal')}
-              className="rounded-[2px] border border-hairline bg-[var(--bg-panel)] px-2 py-0.5 text-[11px] font-medium text-sec hover:text-ink"
+              className="btn-flat px-2 py-0.5 font-mono text-[10px] uppercase tracking-wide"
             >
               Equal Weight
             </button>
@@ -437,9 +437,9 @@ export function RiskLabTab({
               return (
                 <div key={h.ticker}>
                   <div className="mb-1 flex items-center justify-between text-xs">
-                    <span className="flex items-center gap-1.5 text-ink">
+                    <span className="flex items-center gap-2 text-ink">
                       <span
-                        className="h-2 w-2 rounded-full"
+                        className="h-3 w-[2px]"
                         style={{ backgroundColor: h.color }}
                       />
                       <span className="font-mono font-semibold">{h.symbol}</span>
@@ -553,10 +553,8 @@ export function RiskLabTab({
                 <button
                   key={days}
                   onClick={() => setRollingWindow(Number(days))}
-                  className={`rounded-[2px] border px-2 py-0.5 text-[11px] font-medium ${
-                    rollingWindow === days
-                      ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
-                      : 'border-hairline bg-[var(--bg-panel)] text-sec hover:text-ink'
+                  className={`px-2 py-0.5 font-mono text-[10px] ${
+                    rollingWindow === days ? 'btn-flat-active font-semibold' : 'btn-flat'
                   }`}
                 >
                   {label}

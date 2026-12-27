@@ -392,29 +392,28 @@ export function RatiosTab({
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-[13px] font-semibold text-ink">Ratio Matrix</h2>
+            <h2 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-ink">
+              Ratio Matrix
+            </h2>
             <p className="text-[11px] text-mut">
-              Indexed ratios (100 baseline) with 200D SMA. Select any card to load it in the
-              explorer above.
+              Indexed ratios (100 baseline) with 200D SMA. Click any panel to open above.
             </p>
           </div>
           <div className="flex flex-wrap gap-1">
             {(
               [
                 ['all', `All (${presetCards.length})`],
-                ['portfolio', 'Core Benchmarks'],
+                ['portfolio', 'Core'],
                 ['lifestrategy', 'LifeStrategy'],
-                ['sleeve', 'Portfolio Sleeves'],
+                ['sleeve', 'Sleeves'],
                 ['ucits_factor', 'UCITS Factors'],
               ] as const
             ).map(([key, label]) => (
               <button
                 key={key}
                 onClick={() => setGridFilter(key)}
-                className={`rounded-[2px] border px-2 py-0.5 text-[11px] font-medium transition-colors ${
-                  gridFilter === key
-                    ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
-                    : 'border-hairline bg-[var(--bg-panel)] text-sec hover:text-ink'
+                className={`px-2 py-0.5 font-mono text-[10px] uppercase tracking-wide ${
+                  gridFilter === key ? 'btn-flat-active font-semibold' : 'btn-flat'
                 }`}
               >
                 {label}
@@ -586,16 +585,14 @@ function FlatToggle({
   return (
     <button
       onClick={onClick}
-      className={`flex items-center gap-1.5 rounded-[2px] border px-2 py-1 text-[11px] font-medium transition-colors ${
-        active
-          ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-ink'
-          : 'border-hairline bg-[var(--bg-panel)] text-mut hover:text-ink'
+      className={`flex items-center gap-1.5 px-2 py-1 font-mono text-[10px] uppercase tracking-wide ${
+        active ? 'btn-flat-active font-semibold' : 'btn-flat text-mut'
       }`}
     >
       {dot && (
         <span
-          className="h-1.5 w-1.5 rounded-full"
-          style={{ backgroundColor: active ? dot : '#a1a1aa' }}
+          className="h-2.5 w-[2px]"
+          style={{ backgroundColor: active ? dot : '#525252' }}
         />
       )}
       {children}

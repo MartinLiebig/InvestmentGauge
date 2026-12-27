@@ -328,12 +328,12 @@ export function OverviewTab({
   return (
     <div className="space-y-5">
       {/* Reference Benchmark Selector */}
-      <div className="panel flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
-        <div className="flex items-baseline gap-2">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-mut">
-            Reference Benchmark
+      <div className="panel flex flex-wrap items-center justify-between gap-3 px-4 py-2">
+        <div className="flex items-baseline gap-2.5">
+          <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-mut">
+            Ref Benchmark
           </span>
-          <span className="text-[13px] font-medium text-ink">{refMeta.label}</span>
+          <span className="font-mono text-xs font-medium text-ink">{refMeta.label}</span>
         </div>
         <div className="flex flex-wrap items-center gap-1">
           {mainBenchmarks.map((b) => {
@@ -342,10 +342,8 @@ export function OverviewTab({
               <button
                 key={b.ticker}
                 onClick={() => onPrimaryBenchmarkChange(b.ticker)}
-                className={`rounded-[2px] border px-2 py-0.5 text-[11px] font-medium transition-colors ${
-                  active
-                    ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
-                    : 'border-hairline bg-[var(--bg-panel)] text-sec hover:text-ink'
+                className={`px-2 py-0.5 font-mono text-[10px] ${
+                  active ? 'btn-flat-active font-semibold' : 'btn-flat'
                 }`}
               >
                 {b.shortName}
@@ -399,11 +397,11 @@ export function OverviewTab({
         <div className="panel p-4 lg:col-span-7">
           <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
             <div>
-              <h2 className="text-[13px] font-semibold text-ink">
-                Cumulative Growth of €100
+              <h2 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-ink">
+                Cumulative Growth (€100)
               </h2>
               <p className="text-[11px] text-mut">
-                Portfolio vs. MSCI World, FTSE All-World, ACWI IMI, and Vanguard LifeStrategy
+                Portfolio vs. core indices &amp; Vanguard LifeStrategy
               </p>
             </div>
             <div className="flex flex-wrap gap-1">
@@ -413,15 +411,13 @@ export function OverviewTab({
                   <button
                     key={b.ticker}
                     onClick={() => toggleBenchmark(b.ticker)}
-                    className={`flex items-center gap-1 rounded-[2px] border px-1.5 py-0.5 font-mono text-[10px] transition-colors ${
-                      on
-                        ? 'border-hairline bg-[var(--bg-subtle)] text-ink'
-                        : 'border-transparent text-mut hover:text-sec'
+                    className={`flex items-center gap-1.5 px-1.5 py-0.5 font-mono text-[10px] ${
+                      on ? 'btn-flat-active' : 'btn-flat border-transparent bg-transparent text-mut'
                     }`}
                   >
                     <span
-                      className="h-1.5 w-1.5 rounded-full"
-                      style={{ backgroundColor: on ? b.color : '#a1a1aa' }}
+                      className="h-2.5 w-[2px]"
+                      style={{ backgroundColor: on ? b.color : '#525252' }}
                     />
                     {b.symbol}
                   </button>
@@ -444,18 +440,18 @@ export function OverviewTab({
         <div className="panel p-4 lg:col-span-5">
           <div className="mb-3 flex items-start justify-between gap-2">
             <div>
-              <h2 className="text-[13px] font-semibold text-ink">
-                Relative Ratio: Portfolio ÷ {refMeta.shortLabel}
+              <h2 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-ink">
+                Relative Ratio · PF ÷ {refMeta.symbol}
               </h2>
               <p className="text-[11px] text-mut">
-                Indexed to 100 on <span className="font-mono">{primaryRatio.effectiveStartDate ?? '—'}</span> · Rising = outperformance
+                Base 100 on <span className="font-mono">{primaryRatio.effectiveStartDate ?? '—'}</span>
               </p>
             </div>
             <button
               onClick={() => onOpenRatio('PORTFOLIO', primaryBenchmark)}
-              className="rounded-[2px] border border-hairline px-2 py-0.5 text-[11px] font-medium text-sec transition hover:border-[var(--accent)] hover:text-ink"
+              className="btn-flat px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider"
             >
-              Open Explorer →
+              Explorer →
             </button>
           </div>
 
@@ -519,12 +515,12 @@ function LedgerCell({
   subClass?: string;
 }) {
   return (
-    <div className="px-4 py-3">
-      <div className="text-[10px] font-semibold uppercase tracking-wider text-mut">{label}</div>
-      <div className={`mt-1 font-mono text-[17px] font-semibold tabular-nums ${valueClass}`}>
+    <div className="px-3.5 py-2.5">
+      <div className="font-mono text-[10px] font-medium uppercase tracking-wider text-mut">{label}</div>
+      <div className={`mt-1 font-mono text-[16px] font-semibold tabular-nums ${valueClass}`}>
         {value}
       </div>
-      <div className={`mt-0.5 font-mono text-[11px] tabular-nums ${subClass}`}>{sub}</div>
+      <div className={`mt-0.5 font-mono text-[10px] tabular-nums ${subClass}`}>{sub}</div>
     </div>
   );
 }
@@ -547,9 +543,11 @@ function AlignedPerformanceTable({
 
   return (
     <div className="panel overflow-hidden">
-      <div className="border-b border-hairline px-4 py-3">
-        <h2 className="text-[13px] font-semibold text-ink">{title}</h2>
-        <p className="text-[11px] text-mut">{subtitle}</p>
+      <div className="border-b border-hairline px-4 py-2.5">
+        <h2 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-ink">
+          {title}
+        </h2>
+        <p className="mt-0.5 text-[11px] text-mut">{subtitle}</p>
       </div>
 
       <div className="overflow-x-auto">
@@ -593,10 +591,10 @@ function AlignedPerformanceTable({
                       : 'hover:bg-[var(--bg-hover)]'
                 }`}
               >
-                <td className="py-2.5 pl-4 pr-2">
-                  <div className="flex items-center gap-2 overflow-hidden">
+                <td className="py-2 pl-4 pr-2">
+                  <div className="flex items-center gap-2.5 overflow-hidden">
                     <span
-                      className="h-2 w-2 shrink-0 rounded-full"
+                      className="h-3.5 w-[2px] shrink-0"
                       style={{ backgroundColor: row.color }}
                     />
                     <div className="min-w-0">
@@ -634,7 +632,7 @@ function AlignedPerformanceTable({
                 <td className="px-2 py-2.5 text-right font-mono text-sec">
                   {fmtNum(row.metrics?.sortino, 2)}
                 </td>
-                <td className="py-2.5 pl-2 pr-4 text-right font-mono text-[11px]">
+                <td className="py-2 pl-2 pr-4 text-right font-mono text-[11px]">
                   {row.ratioValue == null ? (
                     <span className="text-mut">{row.ratioLabel}</span>
                   ) : (
@@ -645,7 +643,7 @@ function AlignedPerformanceTable({
                         e.stopPropagation();
                         row.onRatioClick?.();
                       }}
-                      className="inline-flex items-baseline gap-1 rounded-[2px] border border-hairline bg-[var(--bg-panel)] px-1.5 py-0.5 hover:border-[var(--accent)]"
+                      className="btn-flat inline-flex items-baseline gap-1.5 px-1.5 py-0.5"
                     >
                       <span className="text-[10px] text-mut">{row.ratioLabel}</span>
                       <span className={`font-semibold ${tone(row.ratioValue)}`}>

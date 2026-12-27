@@ -14,9 +14,10 @@ export function App() {
 
   const [isDark, setIsDark] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('ig-theme') === 'dark';
+      const saved = localStorage.getItem('ig-theme-v2');
+      return saved ? saved === 'dark' : true;
     } catch {
-      return false;
+      return true;
     }
   });
 
@@ -32,7 +33,7 @@ export function App() {
   useEffect(() => {
     document.documentElement.classList.toggle('dark', isDark);
     try {
-      localStorage.setItem('ig-theme', isDark ? 'dark' : 'light');
+      localStorage.setItem('ig-theme-v2', isDark ? 'dark' : 'light');
     } catch {
       // ignore storage errors
     }
