@@ -1,6 +1,6 @@
 import type { DashboardData, RebalanceMode } from '../types';
 
-export type TabId = 'overview' | 'ratios' | 'factors' | 'risk';
+export type TabId = 'overview' | 'ratios' | 'sparplan' | 'factors' | 'risk';
 
 interface HeaderProps {
   data: DashboardData;
@@ -21,6 +21,7 @@ interface HeaderProps {
 const TABS: { id: TabId; label: string }[] = [
   { id: 'overview', label: 'Overview' },
   { id: 'ratios', label: 'Ratios' },
+  { id: 'sparplan', label: 'Sparplan' },
   { id: 'factors', label: 'Fama-French' },
   { id: 'risk', label: 'Risk / Sim' },
 ];

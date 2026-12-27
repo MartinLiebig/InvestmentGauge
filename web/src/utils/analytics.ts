@@ -714,3 +714,338 @@ export function fmtNum(v: number | null | undefined, digits = 2, signed = false)
   const sign = signed && v > 0 ? '+' : '';
   return `${sign}${v.toFixed(digits)}`;
 }
+
+export function fmtEur(v: number | null | undefined, digits = 2, signed = false): string {
+  if (v == null || !Number.isFinite(v)) return '—';
+  const sign = signed && v > 0 ? '+' : v < 0 ? '-' : '';
+  return `${sign}€${Math.abs(v).toLocaleString('en-US', {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  })}`;
+}
+
+export type SparplanRebalanceMode = 'periodic' | 'cashflow' | 'none';
+
+export interface SparplanResult {
+  dates: string[];
+  values: (number | null)[];
+  investedSeries: (number | null)[];
+  profitPctSeries: (number | null)[];
+  effectiveStartDate: string | null;
+  effectiveEndDate: string | null;
+  contributions: number;
+  totalInvested: number;
+  endValue: number;
+  totalGain: number;
+  gainOnInvested: number;
+  xirr: number | null;
+  twrrCagr: number | null;
+  maxDrawdownOnValue: number;
+}
+
+/**
+ * Solve annualized Money-Weighted Return (XIRR) via bracketed bisection.
+ * Cashflows: deposits negative on exact date, final portfolio value positive on endDate.
+ */
+export function computeXirr(
+  cashflows: { date: string; amount: number }[]
+): number | null {
+  if (cashflows.length < 2) return null;
+  const t0 = new Date(`${cashflows[0].date}T00:00:00Z`).getTime();
+  const points = cashflows.map((cf) => ({
+    years: (new Date(`${cf.date}T00:00:00Z`).getTime() - t0) / (365.25 * 24 * 3600 * 1000),
+    amount: cf.amount,
+  }));
+
+  const maxYears = points[points.length - 1].years;
+  if (maxYears < 0.08) return null; // < ~1 month
+
+  const npv = (rate: number): number => {
+    let sum = 0;
+    const base = 1 + rate;
+    for (const p of points) {
+      sum += p.amount / Math.pow(base, p.years);
+    }
+    return sum;
+  };
+
+  let lo = -0.95;
+  let hi = 5.0;
+  let fLo = npv(lo);
+  let fHi = npv(hi);
+
+  // Expand upper bound if needed
+  let guard = 0;
+  while (fLo * fHi > 0 && hi < 50 && guard < 10) {
+    hi *= 2;
+    fHi = npv(hi);
+    guard++;
+  }
+  if (fLo * fHi > 0) return null;
+
+  for (let iter = 0; iter < 80; iter++) {
+    const mid = (lo + hi) / 2;
+    const fMid = npv(mid);
+    if (Math.abs(fMid) < 1e-9 || hi - lo < 1e-8) {
+      return mid;
+    }
+    if (fLo * fMid <= 0) {
+      hi = mid;
+      fHi = fMid;
+    } else {
+      lo = mid;
+      fLo = fMid;
+    }
+  }
+  return (lo + hi) / 2;
+}
+
+/**
+ * Simulate a monthly savings plan (Sparplan) investing `monthlyAmount` on the first
+ * trading day of every calendar month within [startDate, endDate] for a single price series.
+ */
+export function simulateSingleSparplan(
+  allDates: string[],
+  series: (number | null)[],
+  monthlyAmount: number,
+  startDate: string,
+  endDate: string
+): SparplanResult {
+  const { startIdx, endIdx } = getDateRangeIndices(allDates, startDate, endDate);
+  const dates = allDates.slice(startIdx, endIdx + 1);
+  const n = dates.length;
+  const values: (number | null)[] = new Array(n).fill(null);
+  const investedSeries: (number | null)[] = new Array(n).fill(null);
+  const profitPctSeries: (number | null)[] = new Array(n).fill(null);
+
+  let units = 0;
+  let totalInvested = 0;
+  let contributions = 0;
+  let lastDepositMonth = '';
+  let effStart: string | null = null;
+  let effEnd: string | null = null;
+  let firstPrice: number | null = null;
+  let lastPrice: number | null = null;
+  let peakVal = 0;
+  let maxDD = 0;
+  const cashflows: { date: string; amount: number }[] = [];
+
+  for (let offset = 0; offset < n; offset++) {
+    const idx = startIdx + offset;
+    const d = allDates[idx];
+    const p = series[idx];
+    if (p == null || p <= 0) continue;
+
+    if (firstPrice === null) {
+      firstPrice = p;
+      effStart = d;
+    }
+    lastPrice = p;
+    effEnd = d;
+
+    const ym = d.slice(0, 7);
+    if (ym !== lastDepositMonth) {
+      units += monthlyAmount / p;
+      totalInvested += monthlyAmount;
+      contributions += 1;
+      lastDepositMonth = ym;
+      cashflows.push({ date: d, amount: -monthlyAmount });
+    }
+
+    const val = units * p;
+    values[offset] = Number(val.toFixed(4));
+    investedSeries[offset] = Number(totalInvested.toFixed(4));
+    profitPctSeries[offset] =
+      totalInvested > 0 ? Number((((val / totalInvested) - 1) * 100).toFixed(2)) : 0;
+
+    if (val > peakVal) peakVal = val;
+    if (peakVal > 0) {
+      const dd = val / peakVal - 1;
+      if (dd < maxDD) maxDD = dd;
+    }
+  }
+
+  const endValue = effEnd != null && lastPrice != null ? units * lastPrice : 0;
+  if (effEnd != null && endValue > 0) {
+    cashflows.push({ date: effEnd, amount: endValue });
+  }
+
+  const xirr = computeXirr(cashflows);
+
+  let twrrCagr: number | null = null;
+  if (firstPrice && lastPrice && effStart && effEnd) {
+    const ms =
+      new Date(`${effEnd}T00:00:00Z`).getTime() - new Date(`${effStart}T00:00:00Z`).getTime();
+    const yrs = ms / (365.25 * 24 * 3600 * 1000);
+    if (yrs > 0.1) {
+      twrrCagr = Math.pow(lastPrice / firstPrice, 1 / yrs) - 1;
+    }
+  }
+
+  const totalGain = endValue - totalInvested;
+  const gainOnInvested = totalInvested > 0 ? totalGain / totalInvested : 0;
+
+  return {
+    dates,
+    values,
+    investedSeries,
+    profitPctSeries,
+    effectiveStartDate: effStart,
+    effectiveEndDate: effEnd,
+    contributions,
+    totalInvested,
+    endValue,
+    totalGain,
+    gainOnInvested,
+    xirr,
+    twrrCagr,
+    maxDrawdownOnValue: maxDD,
+  };
+}
+
+/**
+ * Simulate a multi-ETF portfolio monthly savings plan (Sparplan).
+ * Supports:
+ *  - 'periodic': each monthly contribution follows target weights + periodic rebalancing
+ *  - 'cashflow': tax-free cashflow rebalancing (directs new monthly deposit to underweight ETFs, no selling)
+ *  - 'none': each monthly contribution follows target weights, no rebalancing sells
+ */
+export function simulatePortfolioSparplan(
+  allDates: string[],
+  prices: Record<string, (number | null)[]>,
+  weightsMap: Record<string, number>,
+  monthlyAmount: number,
+  startDate: string,
+  endDate: string,
+  sparplanMode: SparplanRebalanceMode,
+  periodicRebalance: RebalanceMode
+): SparplanResult {
+  const active = Object.entries(weightsMap).filter(([, w]) => w > 0);
+  const sumW = active.reduce((s, [, w]) => s + w, 0);
+  const norm = active.map(([t, w]) => [t, w / sumW] as const);
+
+  const { startIdx, endIdx } = getDateRangeIndices(allDates, startDate, endDate);
+  const dates = allDates.slice(startIdx, endIdx + 1);
+  const n = dates.length;
+  const values: (number | null)[] = new Array(n).fill(null);
+  const investedSeries: (number | null)[] = new Array(n).fill(null);
+  const profitPctSeries: (number | null)[] = new Array(n).fill(null);
+
+  const units = new Array(norm.length).fill(0);
+  let totalInvested = 0;
+  let contributions = 0;
+  let lastDepositMonth = '';
+  let prevRebalKey = '';
+  let effStart: string | null = null;
+  let effEnd: string | null = null;
+  let peakVal = 0;
+  let maxDD = 0;
+  const cashflows: { date: string; amount: number }[] = [];
+
+  for (let offset = 0; offset < n; offset++) {
+    const idx = startIdx + offset;
+    const d = allDates[idx];
+    const pNow = norm.map(([t]) => prices[t]?.[idx] ?? null);
+    if (pNow.some((p) => p == null || p <= 0)) continue;
+    const pNums = pNow as number[];
+
+    if (effStart === null) {
+      effStart = d;
+      prevRebalKey = periodKey(d, periodicRebalance);
+    }
+    effEnd = d;
+
+    const ym = d.slice(0, 7);
+    if (ym !== lastDepositMonth) {
+      if (sparplanMode === 'cashflow' && totalInvested > 0) {
+        // Direct new cashflow toward underweight positions without selling
+        const curVals = units.map((u, j) => u * pNums[j]);
+        const curTotal = curVals.reduce((s, v) => s + v, 0);
+        const postTotal = curTotal + monthlyAmount;
+        const shortfalls = norm.map(([, w], j) => Math.max(0, w * postTotal - curVals[j]));
+        const totalShortfall = shortfalls.reduce((s, v) => s + v, 0);
+        for (let j = 0; j < norm.length; j++) {
+          const alloc =
+            totalShortfall > 0
+              ? monthlyAmount * (shortfalls[j] / totalShortfall)
+              : monthlyAmount * norm[j][1];
+          units[j] += alloc / pNums[j];
+        }
+      } else {
+        for (let j = 0; j < norm.length; j++) {
+          units[j] += (monthlyAmount * norm[j][1]) / pNums[j];
+        }
+      }
+      totalInvested += monthlyAmount;
+      contributions += 1;
+      lastDepositMonth = ym;
+      cashflows.push({ date: d, amount: -monthlyAmount });
+    }
+
+    let val = 0;
+    for (let j = 0; j < norm.length; j++) {
+      val += units[j] * pNums[j];
+    }
+
+    if (sparplanMode === 'periodic' && periodicRebalance !== 'none') {
+      const curKey = periodKey(d, periodicRebalance);
+      if (curKey !== prevRebalKey) {
+        for (let j = 0; j < norm.length; j++) {
+          units[j] = (val * norm[j][1]) / pNums[j];
+        }
+        prevRebalKey = curKey;
+      }
+    }
+
+    values[offset] = Number(val.toFixed(4));
+    investedSeries[offset] = Number(totalInvested.toFixed(4));
+    profitPctSeries[offset] =
+      totalInvested > 0 ? Number((((val / totalInvested) - 1) * 100).toFixed(2)) : 0;
+
+    if (val > peakVal) peakVal = val;
+    if (peakVal > 0) {
+      const dd = val / peakVal - 1;
+      if (dd < maxDD) maxDD = dd;
+    }
+  }
+
+  let endValue = 0;
+  for (let offset = n - 1; offset >= 0; offset--) {
+    if (values[offset] != null) {
+      endValue = values[offset] as number;
+      break;
+    }
+  }
+  if (effEnd != null && endValue > 0) {
+    cashflows.push({ date: effEnd, amount: endValue });
+  }
+
+  const xirr = computeXirr(cashflows);
+
+  // Also compute TWRR (Lump-Sum CAGR) over exact same window for direct DCA vs Lump-Sum comparison
+  const twrrMode: RebalanceMode =
+    sparplanMode === 'periodic' ? periodicRebalance : 'none';
+  const twrrSeries = simulatePortfolio(allDates, prices, weightsMap, twrrMode, startDate);
+  const twrrMetrics = computePerformanceMetrics(allDates, twrrSeries, startDate, endDate);
+
+  const totalGain = endValue - totalInvested;
+  const gainOnInvested = totalInvested > 0 ? totalGain / totalInvested : 0;
+
+  return {
+    dates,
+    values,
+    investedSeries,
+    profitPctSeries,
+    effectiveStartDate: effStart,
+    effectiveEndDate: effEnd,
+    contributions,
+    totalInvested,
+    endValue,
+    totalGain,
+    gainOnInvested,
+    xirr,
+    twrrCagr: twrrMetrics?.cagr ?? null,
+    maxDrawdownOnValue: maxDD,
+  };
+}
+

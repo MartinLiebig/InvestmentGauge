@@ -4,6 +4,7 @@ import { simulatePortfolio } from './utils/analytics';
 import { Header, type TabId } from './components/Header';
 import { OverviewTab } from './components/OverviewTab';
 import { RatiosTab } from './components/RatiosTab';
+import { SparplanTab } from './components/SparplanTab';
 import { FactorsTab } from './components/FactorsTab';
 import { RiskLabTab } from './components/RiskLabTab';
 
@@ -183,6 +184,18 @@ export function App() {
               setRatioNum(n);
               setRatioDen(d);
             }}
+            isDark={isDark}
+          />
+        )}
+
+        {activeTab === 'sparplan' && (
+          <SparplanTab
+            data={data}
+            startDate={startDate}
+            endDate={endDate}
+            rebalance={rebalance}
+            primaryBenchmark={primaryBenchmark}
+            onPrimaryBenchmarkChange={setPrimaryBenchmark}
             isDark={isDark}
           />
         )}
