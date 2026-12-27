@@ -1,0 +1,662 @@
+import type {
+  DashboardData,
+  InstrumentOption,
+  PerformanceMetrics,
+  RebalanceMode,
+} from '../types';
+
+export function buildInstrumentOptions(data: DashboardData): InstrumentOption[] {
+  const opts: InstrumentOption[] = [
+    {
+      id: 'PORTFOLIO',
+      label: 'My Multi-Factor Portfolio',
+      shortLabel: 'Portfolio',
+      group: 'Portfolio',
+      color: '#38bdf8',
+    },
+  ];
+
+  for (const h of data.config.holdings) {
+    opts.push({
+      id: h.ticker,
+      label: `${h.symbol} — ${h.name}`,
+      shortLabel: h.symbol,
+      group: 'Holdings',
+      color: h.color,
+    });
+  }
+
+  for (const b of data.config.benchmarks) {
+    const group =
+      b.group === 'core'
+        ? 'Core Benchmarks'
+        : b.group === 'lifestrategy'
+          ? 'Vanguard LifeStrategy'
+          : 'Regional Benchmarks';
+    opts.push({
+      id: b.ticker,
+      label: `${b.symbol} — ${b.shortName}`,
+      shortLabel: b.shortName,
+      group,
+      color: b.color,
+    });
+  }
+
+  return opts;
+}
+
+export function getInstrumentMeta(
+  data: DashboardData,
+  id: string
+): { label: string; shortLabel: string; color: string; symbol: string } {
+  if (id === 'PORTFOLIO') {
+    return {
+      label: 'My Multi-Factor Portfolio',
+      shortLabel: 'Portfolio',
+      color: '#38bdf8',
+      symbol: 'PORTFOLIO',
+    };
+  }
+  const h = data.config.holdings.find((x) => x.ticker === id);
+  if (h) {
+    return { label: `${h.symbol} (${h.role})`, shortLabel: h.symbol, color: h.color, symbol: h.symbol };
+  }
+  const b = data.config.benchmarks.find((x) => x.ticker === id);
+  if (b) {
+    return { label: `${b.shortName} (${b.symbol})`, shortLabel: b.shortName, color: b.color, symbol: b.symbol };
+  }
+  return { label: id, shortLabel: id, color: '#94a3b8', symbol: id };
+}
+
+function periodKey(dateStr: string, mode: RebalanceMode): string {
+  const year = dateStr.slice(0, 4);
+  const month = Number(dateStr.slice(5, 7));
+  if (mode === 'monthly') return `${year}-${String(month).padStart(2, '0')}`;
+  if (mode === 'quarterly') return `${year}-Q${Math.floor((month - 1) / 3) + 1}`;
+  if (mode === 'annual') return year;
+  return 'none';
+}
+
+/**
+ * Simulate daily portfolio index (starting at 100 on the first date >= startDate where
+ * all active weighted holdings have valid prices).
+ */
+export function simulatePortfolio(
+  dates: string[],
+  prices: Record<string, (number | null)[]>,
+  weightsMap: Record<string, number>,
+  rebalance: RebalanceMode,
+  startDate?: string
+): (number | null)[] {
+  const activeEntries = Object.entries(weightsMap).filter(([, w]) => w > 0);
+  const totalW = activeEntries.reduce((acc, [, w]) => acc + w, 0);
+  if (totalW <= 0) return dates.map(() => null);
+
+  const normalized = activeEntries.map(([t, w]) => [t, w / totalW] as const);
+  const n = dates.length;
+  const out: (number | null)[] = new Array(n).fill(null);
+
+  let startIdx = -1;
+  for (let i = 0; i < n; i++) {
+    if (startDate && dates[i] < startDate) continue;
+    if (normalized.every(([t]) => prices[t]?.[i] != null && (prices[t][i] as number) > 0)) {
+      startIdx = i;
+      break;
+    }
+  }
+  if (startIdx === -1) return out;
+
+  let units = normalized.map(([t, w]) => (100 * w) / (prices[t][startIdx] as number));
+  out[startIdx] = 100;
+  let prevKey = periodKey(dates[startIdx], rebalance);
+
+  for (let i = startIdx + 1; i < n; i++) {
+    const pNow = normalized.map(([t]) => prices[t]?.[i] ?? null);
+    if (pNow.some((p) => p == null || p <= 0)) {
+      out[i] = out[i - 1];
+      continue;
+    }
+    let val = 0;
+    for (let j = 0; j < normalized.length; j++) {
+      val += units[j] * (pNow[j] as number);
+    }
+    out[i] = val;
+
+    const curKey = periodKey(dates[i], rebalance);
+    if (rebalance !== 'none' && curKey !== prevKey) {
+      units = normalized.map(([, w], j) => (val * w) / (pNow[j] as number));
+      prevKey = curKey;
+    }
+  }
+
+  return out;
+}
+
+export function getSeriesById(
+  data: DashboardData,
+  id: string,
+  portfolioSeries: (number | null)[]
+): (number | null)[] {
+  if (id === 'PORTFOLIO') return portfolioSeries;
+  return data.prices[id] ?? data.dates.map(() => null);
+}
+
+/**
+ * Slice a date range [startDate, endDate] and return index bounds [startIdx, endIdx].
+ */
+export function getDateRangeIndices(
+  dates: string[],
+  startDate: string,
+  endDate: string
+): { startIdx: number; endIdx: number } {
+  let startIdx = 0;
+  while (startIdx < dates.length && dates[startIdx] < startDate) startIdx++;
+  let endIdx = dates.length - 1;
+  while (endIdx > startIdx && dates[endIdx] > endDate) endIdx--;
+  return { startIdx, endIdx };
+}
+
+/**
+ * Rebase a series to 100 at its first valid value within [startIdx, endIdx].
+ */
+export function rebaseSeries(
+  series: (number | null)[],
+  startIdx: number,
+  endIdx: number
+): { values: (number | null)[]; effectiveStartIdx: number | null } {
+  const out: (number | null)[] = [];
+  let base: number | null = null;
+  let effectiveStartIdx: number | null = null;
+
+  for (let i = startIdx; i <= endIdx; i++) {
+    const v = series[i];
+    if (v == null || v <= 0) {
+      out.push(null);
+      continue;
+    }
+    if (base === null) {
+      base = v;
+      effectiveStartIdx = i;
+    }
+    out.push(Number(((v / base) * 100).toFixed(4)));
+  }
+
+  return { values: out, effectiveStartIdx };
+}
+
+/**
+ * Compute Simple Moving Average over the full array (so warm-up prior to startIdx works cleanly!).
+ */
+export function computeFullSMA(series: (number | null)[], window: number): (number | null)[] {
+  const n = series.length;
+  const out: (number | null)[] = new Array(n).fill(null);
+  const validBuf: number[] = [];
+  let sum = 0;
+
+  for (let i = 0; i < n; i++) {
+    const v = series[i];
+    if (v == null || !Number.isFinite(v)) {
+      out[i] = null;
+      continue;
+    }
+    validBuf.push(v);
+    sum += v;
+    if (validBuf.length > window) {
+      sum -= validBuf.shift() as number;
+    }
+    if (validBuf.length === window) {
+      out[i] = Number((sum / window).toFixed(4));
+    }
+  }
+  return out;
+}
+
+export interface RatioAnalysis {
+  dates: string[];
+  rawRatio: (number | null)[];
+  indexedRatio: (number | null)[];
+  sma50Indexed: (number | null)[];
+  sma200Indexed: (number | null)[];
+  sma50Raw: (number | null)[];
+  sma200Raw: (number | null)[];
+  relativeDrawdown: (number | null)[];
+  effectiveStartDate: string | null;
+  effectiveEndDate: string | null;
+  latestIndexed: number | null;
+  latestRaw: number | null;
+  totalRelativeReturn: number | null;
+  annualizedRelativeReturn: number | null;
+  maxRelativeDrawdown: number | null;
+  currentRelativeDrawdown: number | null;
+  vsSma50: number | null;
+  vsSma200: number | null;
+  highIndexed: number | null;
+  lowIndexed: number | null;
+}
+
+export function computeRatioAnalysis(
+  allDates: string[],
+  numSeries: (number | null)[],
+  denSeries: (number | null)[],
+  startDate: string,
+  endDate: string
+): RatioAnalysis {
+  const { startIdx, endIdx } = getDateRangeIndices(allDates, startDate, endDate);
+  const n = allDates.length;
+
+  // Full raw ratio across all dates so SMA50/SMA200 are warmed up before startDate!
+  const fullRaw: (number | null)[] = new Array(n).fill(null);
+  for (let i = 0; i < n; i++) {
+    const a = numSeries[i];
+    const b = denSeries[i];
+    if (a != null && b != null && a > 0 && b > 0) {
+      fullRaw[i] = a / b;
+    }
+  }
+
+  // Find base ratio at the first overlapping day in [startIdx, endIdx]
+  let baseRaw: number | null = null;
+  let effStartIdx: number | null = null;
+  let effEndIdx: number | null = null;
+  for (let i = startIdx; i <= endIdx; i++) {
+    if (fullRaw[i] != null) {
+      if (baseRaw === null) {
+        baseRaw = fullRaw[i] as number;
+        effStartIdx = i;
+      }
+      effEndIdx = i;
+    }
+  }
+
+  const fullIndexed: (number | null)[] = fullRaw.map((r) =>
+    r != null && baseRaw != null ? (r / baseRaw) * 100 : null
+  );
+
+  const fullSma50Raw = computeFullSMA(fullRaw, 50);
+  const fullSma200Raw = computeFullSMA(fullRaw, 200);
+  const fullSma50Idx = computeFullSMA(fullIndexed, 50);
+  const fullSma200Idx = computeFullSMA(fullIndexed, 200);
+
+  const sliceDates = allDates.slice(startIdx, endIdx + 1);
+  const rawRatio = fullRaw
+    .slice(startIdx, endIdx + 1)
+    .map((v) => (v != null ? Number(v.toFixed(5)) : null));
+  const indexedRatio = fullIndexed
+    .slice(startIdx, endIdx + 1)
+    .map((v) => (v != null ? Number(v.toFixed(3)) : null));
+  const sma50Indexed = fullSma50Idx
+    .slice(startIdx, endIdx + 1)
+    .map((v) => (v != null ? Number(v.toFixed(3)) : null));
+  const sma200Indexed = fullSma200Idx
+    .slice(startIdx, endIdx + 1)
+    .map((v) => (v != null ? Number(v.toFixed(3)) : null));
+  const sma50Raw = fullSma50Raw
+    .slice(startIdx, endIdx + 1)
+    .map((v) => (v != null ? Number(v.toFixed(5)) : null));
+  const sma200Raw = fullSma200Raw
+    .slice(startIdx, endIdx + 1)
+    .map((v) => (v != null ? Number(v.toFixed(5)) : null));
+
+  // Relative underwater drawdown within the selected window
+  const relativeDrawdown: (number | null)[] = [];
+  let peak = -Infinity;
+  let maxRelDD = 0;
+  let curRelDD: number | null = null;
+  let highIdx = -Infinity;
+  let lowIdx = Infinity;
+
+  for (const val of indexedRatio) {
+    if (val == null) {
+      relativeDrawdown.push(null);
+      continue;
+    }
+    if (val > peak) peak = val;
+    if (val > highIdx) highIdx = val;
+    if (val < lowIdx) lowIdx = val;
+    const dd = (val / peak - 1) * 100;
+    if (dd < maxRelDD) maxRelDD = dd;
+    curRelDD = dd;
+    relativeDrawdown.push(Number(dd.toFixed(2)));
+  }
+
+  const latestIndexed = effEndIdx != null ? Number(((fullIndexed[effEndIdx] as number)).toFixed(2)) : null;
+  const latestRaw = effEndIdx != null ? Number(((fullRaw[effEndIdx] as number)).toFixed(5)) : null;
+  const latestSma50 = effEndIdx != null ? fullSma50Idx[effEndIdx] : null;
+  const latestSma200 = effEndIdx != null ? fullSma200Idx[effEndIdx] : null;
+
+  const effectiveStartDate = effStartIdx != null ? allDates[effStartIdx] : null;
+  const effectiveEndDate = effEndIdx != null ? allDates[effEndIdx] : null;
+
+  let totalRelativeReturn: number | null = null;
+  let annualizedRelativeReturn: number | null = null;
+
+  if (latestIndexed != null && effectiveStartDate && effectiveEndDate) {
+    totalRelativeReturn = latestIndexed / 100 - 1;
+    const ms =
+      new Date(`${effectiveEndDate}T00:00:00Z`).getTime() -
+      new Date(`${effectiveStartDate}T00:00:00Z`).getTime();
+    const years = ms / (365.25 * 24 * 3600 * 1000);
+    if (years > 0.15) {
+      annualizedRelativeReturn = Math.pow(latestIndexed / 100, 1 / years) - 1;
+    }
+  }
+
+  return {
+    dates: sliceDates,
+    rawRatio,
+    indexedRatio,
+    sma50Indexed,
+    sma200Indexed,
+    sma50Raw,
+    sma200Raw,
+    relativeDrawdown,
+    effectiveStartDate,
+    effectiveEndDate,
+    latestIndexed,
+    latestRaw,
+    totalRelativeReturn,
+    annualizedRelativeReturn,
+    maxRelativeDrawdown: Number.isFinite(maxRelDD) && effStartIdx != null ? maxRelDD / 100 : null,
+    currentRelativeDrawdown: curRelDD != null ? curRelDD / 100 : null,
+    vsSma50:
+      latestIndexed != null && latestSma50 != null && latestSma50 > 0
+        ? latestIndexed / latestSma50 - 1
+        : null,
+    vsSma200:
+      latestIndexed != null && latestSma200 != null && latestSma200 > 0
+        ? latestIndexed / latestSma200 - 1
+        : null,
+    highIndexed: Number.isFinite(highIdx) ? Number(highIdx.toFixed(2)) : null,
+    lowIndexed: Number.isFinite(lowIdx) ? Number(lowIdx.toFixed(2)) : null,
+  };
+}
+
+export function computeDrawdownSeries(
+  series: (number | null)[],
+  startIdx: number,
+  endIdx: number
+): (number | null)[] {
+  const out: (number | null)[] = [];
+  let peak = -Infinity;
+  for (let i = startIdx; i <= endIdx; i++) {
+    const v = series[i];
+    if (v == null || v <= 0) {
+      out.push(null);
+      continue;
+    }
+    if (v > peak) peak = v;
+    out.push(Number(((v / peak - 1) * 100).toFixed(2)));
+  }
+  return out;
+}
+
+export function computePerformanceMetrics(
+  allDates: string[],
+  series: (number | null)[],
+  startDate: string,
+  endDate: string,
+  refSeries?: (number | null)[]
+): PerformanceMetrics | null {
+  const { startIdx, endIdx } = getDateRangeIndices(allDates, startDate, endDate);
+
+  const validDates: string[] = [];
+  const validVals: number[] = [];
+  const alignedRef: (number | null)[] = [];
+
+  for (let i = startIdx; i <= endIdx; i++) {
+    const v = series[i];
+    if (v != null && v > 0) {
+      validDates.push(allDates[i]);
+      validVals.push(v);
+      alignedRef.push(refSeries ? refSeries[i] : null);
+    }
+  }
+
+  if (validVals.length < 5) return null;
+
+  const firstDate = validDates[0];
+  const lastDate = validDates[validDates.length - 1];
+  const totalReturn = validVals[validVals.length - 1] / validVals[0] - 1;
+  const ms =
+    new Date(`${lastDate}T00:00:00Z`).getTime() - new Date(`${firstDate}T00:00:00Z`).getTime();
+  const years = Math.max(ms / (365.25 * 24 * 3600 * 1000), 1 / 252);
+  const cagr = Math.pow(1 + totalReturn, 1 / years) - 1;
+
+  const dailyReturns: number[] = [];
+  let peak = validVals[0];
+  let maxDD = 0;
+  let bestDay = -Infinity;
+  let worstDay = Infinity;
+
+  for (let i = 1; i < validVals.length; i++) {
+    const r = validVals[i] / validVals[i - 1] - 1;
+    dailyReturns.push(r);
+    if (r > bestDay) bestDay = r;
+    if (r < worstDay) worstDay = r;
+    if (validVals[i] > peak) peak = validVals[i];
+    const dd = validVals[i] / peak - 1;
+    if (dd < maxDD) maxDD = dd;
+  }
+  const currentDrawdown = validVals[validVals.length - 1] / peak - 1;
+
+  const meanR = dailyReturns.reduce((a, b) => a + b, 0) / dailyReturns.length;
+  const variance =
+    dailyReturns.reduce((a, b) => a + (b - meanR) ** 2, 0) / Math.max(1, dailyReturns.length - 1);
+  const volatility = Math.sqrt(variance) * Math.sqrt(252);
+
+  const downSq =
+    dailyReturns.reduce((a, r) => a + (r < 0 ? r * r : 0), 0) / Math.max(1, dailyReturns.length);
+  const downsideDev = Math.sqrt(downSq) * Math.sqrt(252);
+
+  // Use 0% excess baseline for clean Sharpe/Sortino comparability across EUR funds
+  const sharpe = volatility > 0 ? cagr / volatility : 0;
+  const sortino = downsideDev > 0 ? cagr / downsideDev : 0;
+  const calmar = maxDD < 0 ? cagr / Math.abs(maxDD) : 0;
+
+  const metrics: PerformanceMetrics = {
+    startDate: firstDate,
+    endDate: lastDate,
+    tradingDays: validVals.length,
+    years,
+    totalReturn,
+    cagr,
+    volatility,
+    sharpe,
+    sortino,
+    maxDrawdown: maxDD,
+    currentDrawdown,
+    calmar,
+    bestDay,
+    worstDay,
+  };
+
+  if (refSeries) {
+    // Compute relative metrics over overlapping valid points
+    const pairA: number[] = [];
+    const pairB: number[] = [];
+    const pairDates: string[] = [];
+    for (let i = 0; i < validVals.length; i++) {
+      const b = alignedRef[i];
+      if (b != null && b > 0) {
+        pairA.push(validVals[i]);
+        pairB.push(b);
+        pairDates.push(validDates[i]);
+      }
+    }
+
+    if (pairA.length >= 10) {
+      const retA: number[] = [];
+      const retB: number[] = [];
+      const diffR: number[] = [];
+      let relPeak = pairA[0] / pairB[0];
+      let relMaxDD = 0;
+      let curRelDD = 0;
+
+      for (let i = 1; i < pairA.length; i++) {
+        const ra = pairA[i] / pairA[i - 1] - 1;
+        const rb = pairB[i] / pairB[i - 1] - 1;
+        retA.push(ra);
+        retB.push(rb);
+        diffR.push(ra - rb);
+        const ratio = pairA[i] / pairB[i];
+        if (ratio > relPeak) relPeak = ratio;
+        curRelDD = ratio / relPeak - 1;
+        if (curRelDD < relMaxDD) relMaxDD = curRelDD;
+      }
+
+      const totA = pairA[pairA.length - 1] / pairA[0] - 1;
+      const totB = pairB[pairB.length - 1] / pairB[0] - 1;
+      const pairMs =
+        new Date(`${pairDates[pairDates.length - 1]}T00:00:00Z`).getTime() -
+        new Date(`${pairDates[0]}T00:00:00Z`).getTime();
+      const pairYrs = Math.max(pairMs / (365.25 * 24 * 3600 * 1000), 1 / 252);
+      const cagrA = Math.pow(1 + totA, 1 / pairYrs) - 1;
+      const cagrB = Math.pow(1 + totB, 1 / pairYrs) - 1;
+
+      const meanA = retA.reduce((s, v) => s + v, 0) / retA.length;
+      const meanB = retB.reduce((s, v) => s + v, 0) / retB.length;
+      const meanD = diffR.reduce((s, v) => s + v, 0) / diffR.length;
+
+      let cov = 0;
+      let varA = 0;
+      let varB = 0;
+      let varD = 0;
+      for (let i = 0; i < retA.length; i++) {
+        const da = retA[i] - meanA;
+        const db = retB[i] - meanB;
+        cov += da * db;
+        varA += da * da;
+        varB += db * db;
+        varD += (diffR[i] - meanD) ** 2;
+      }
+
+      const beta = varB > 0 ? cov / varB : 0;
+      const correlation = varA > 0 && varB > 0 ? cov / Math.sqrt(varA * varB) : 0;
+      const trackingError =
+        Math.sqrt(varD / Math.max(1, diffR.length - 1)) * Math.sqrt(252);
+      const excessCagr = cagrA - cagrB;
+      const informationRatio = trackingError > 0 ? excessCagr / trackingError : 0;
+
+      metrics.excessTotalReturn = totA - totB;
+      metrics.excessCagr = excessCagr;
+      metrics.beta = beta;
+      metrics.correlation = correlation;
+      metrics.trackingError = trackingError;
+      metrics.informationRatio = informationRatio;
+      metrics.relativeMaxDrawdown = relMaxDD;
+      metrics.currentRelativeDrawdown = curRelDD;
+    }
+  }
+
+  return metrics;
+}
+
+/**
+ * Rolling annualized excess return (in percentage points) over windowDays trading days (e.g. 252 = 1Y).
+ */
+export function computeRollingExcessReturn(
+  allDates: string[],
+  seriesA: (number | null)[],
+  seriesB: (number | null)[],
+  windowDays: number,
+  startDate: string,
+  endDate: string
+): { dates: string[]; values: (number | null)[] } {
+  const { startIdx, endIdx } = getDateRangeIndices(allDates, startDate, endDate);
+  const dates = allDates.slice(startIdx, endIdx + 1);
+  const values: (number | null)[] = [];
+  const years = windowDays / 252;
+
+  for (let i = startIdx; i <= endIdx; i++) {
+    const prev = i - windowDays;
+    if (prev < 0) {
+      values.push(null);
+      continue;
+    }
+    const aNow = seriesA[i];
+    const aPrev = seriesA[prev];
+    const bNow = seriesB[i];
+    const bPrev = seriesB[prev];
+    if (
+      aNow == null ||
+      aPrev == null ||
+      bNow == null ||
+      bPrev == null ||
+      aPrev <= 0 ||
+      bPrev <= 0
+    ) {
+      values.push(null);
+      continue;
+    }
+    const cagrA = Math.pow(aNow / aPrev, 1 / years) - 1;
+    const cagrB = Math.pow(bNow / bPrev, 1 / years) - 1;
+    values.push(Number(((cagrA - cagrB) * 100).toFixed(2)));
+  }
+
+  return { dates, values };
+}
+
+export function computeCorrelationMatrix(
+  allDates: string[],
+  seriesList: { id: string; label: string; values: (number | null)[] }[],
+  startDate: string,
+  endDate: string
+): number[][] {
+  const { startIdx, endIdx } = getDateRangeIndices(allDates, startDate, endDate);
+  const k = seriesList.length;
+  const matrix: number[][] = Array.from({ length: k }, () => new Array(k).fill(0));
+
+  for (let a = 0; a < k; a++) {
+    matrix[a][a] = 1;
+    for (let b = a + 1; b < k; b++) {
+      const sA = seriesList[a].values;
+      const sB = seriesList[b].values;
+      const rA: number[] = [];
+      const rB: number[] = [];
+      for (let i = startIdx + 1; i <= endIdx; i++) {
+        const a0 = sA[i - 1];
+        const a1 = sA[i];
+        const b0 = sB[i - 1];
+        const b1 = sB[i];
+        if (a0 && a1 && b0 && b1 && a0 > 0 && b0 > 0) {
+          rA.push(a1 / a0 - 1);
+          rB.push(b1 / b0 - 1);
+        }
+      }
+      if (rA.length < 10) {
+        matrix[a][b] = 0;
+        matrix[b][a] = 0;
+        continue;
+      }
+      const mA = rA.reduce((s, v) => s + v, 0) / rA.length;
+      const mB = rB.reduce((s, v) => s + v, 0) / rB.length;
+      let cov = 0;
+      let vA = 0;
+      let vB = 0;
+      for (let i = 0; i < rA.length; i++) {
+        const da = rA[i] - mA;
+        const db = rB[i] - mB;
+        cov += da * db;
+        vA += da * da;
+        vB += db * db;
+      }
+      const corr = vA > 0 && vB > 0 ? Number((cov / Math.sqrt(vA * vB)).toFixed(2)) : 0;
+      matrix[a][b] = corr;
+      matrix[b][a] = corr;
+    }
+  }
+  return matrix;
+}
+
+export function fmtPct(v: number | null | undefined, digits = 2, signed = false): string {
+  if (v == null || !Number.isFinite(v)) return '—';
+  const pct = v * 100;
+  const sign = signed && pct > 0 ? '+' : '';
+  return `${sign}${pct.toFixed(digits)}%`;
+}
+
+export function fmtNum(v: number | null | undefined, digits = 2, signed = false): string {
+  if (v == null || !Number.isFinite(v)) return '—';
+  const sign = signed && v > 0 ? '+' : '';
+  return `${sign}${v.toFixed(digits)}`;
+}
